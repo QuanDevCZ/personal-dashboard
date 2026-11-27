@@ -1,0 +1,10 @@
+# PRIVATE — never commit. Self-ratings, verdicts and honest notes stay on this PC.
+/data/
+/dashboard/
+/plan.txt
+
+node_modules/
+.claude/
+*.log
+Thumbs.db
+desktop.ini

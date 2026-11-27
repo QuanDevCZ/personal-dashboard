@@ -1,0 +1,54 @@
+{
+  "operator": "Quan",
+  "why": [
+    "Build a business that replaces a full-time job.",
+    "Work I would do even without the money.",
+    "Success = waking up and choosing freely what I do."
+  ],
+  "ledgerUrl": "https://quandevcz.github.io/resold-/ledger.json",
+  "currency": "EUR",
+  "missions": [
+    {
+      "id": "01",
+      "label": "First money",
+      "source": "ledger",
+      "target": 1,
+      "unit": "EUR",
+      "deadline": "2026-12-01"
+    },
+    {
+      "id": "02",
+      "label": "Profit €5,000",
+      "source": "ledger",
+      "target": 5000,
+      "unit": "EUR",
+      "deadline": "2026-12-31"
+    },
+    {
+      "id": "03",
+      "label": "Ship 5 projects 4/4",
+      "source": "projects",
+      "target": 5,
+      "unit": "projects",
+      "deadline": "2026-12-31"
+    },
+    {
+      "id": "04",
+      "label": "Posts in December",
+      "source": "manual",
+      "value": 0,
+      "target": 20,
+      "unit": "posts",
+      "deadline": "2026-12-31"
+    },
+    {
+      "id": "05",
+      "label": "Honours, semester 1",
+      "source": "manual",
+      "value": null,
+      "target": 1,
+      "unit": "flag",
+      "deadline": "2027-01-29"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "mission-control",
+  "private": true,
+  "type": "module",
+  "description": "Personal dashboard: missions, money and shipped projects. Zero dependencies.",
+  "scripts": {
+    "test": "node --test site/*.test.js",
+    "export": "node export.js"
+  }
+}

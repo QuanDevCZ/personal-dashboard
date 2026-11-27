@@ -1,0 +1,77 @@
+{
+  "updated": "2026-11-27",
+  "projects": [
+    {
+      "id": "sauna-asia",
+      "name": "Restaurace Sauna Asia (web)",
+      "kind": "project",
+      "status": "building",
+      "ship": "2/4",
+      "lastActivity": "2026-11-10"
+    },
+    {
+      "id": "forge",
+      "name": "FORGE",
+      "kind": "project",
+      "status": "finished-upgradeable",
+      "ship": "3/4 + vynecháno",
+      "lastActivity": "2026-11-04"
+    },
+    {
+      "id": "elektrolab",
+      "name": "Elektrolab",
+      "kind": "project",
+      "status": "finished",
+      "ship": "4/4",
+      "lastActivity": "2026-11-22"
+    },
+    {
+      "id": "portfolio",
+      "name": "Portfolio",
+      "kind": "project",
+      "status": "building",
+      "ship": "1/4",
+      "lastActivity": "2026-11-22"
+    },
+    {
+      "id": "chord-hands",
+      "name": "chord-hands",
+      "kind": "project",
+      "status": "finished",
+      "ship": "4/4",
+      "lastActivity": "2026-10-17"
+    },
+    {
+      "id": "night-racer",
+      "name": "Night Racer",
+      "kind": "project",
+      "status": "paused",
+      "ship": "3/4",
+      "lastActivity": "2026-10-16"
+    },
+    {
+      "id": "cognispace",
+      "name": "Cognispace",
+      "kind": "project",
+      "status": "finished",
+      "ship": "4/4",
+      "lastActivity": "2026-11-21"
+    },
+    {
+      "id": "anubi",
+      "name": "anubi (study rebuild)",
+      "kind": "study",
+      "status": "paused",
+      "ship": "3/4",
+      "lastActivity": "2026-10-17"
+    },
+    {
+      "id": "ples-2027",
+      "name": "ples-2027",
+      "kind": "project",
+      "status": "building",
+      "ship": null,
+      "lastActivity": "2026-11-19"
+    }
+  ]
+}
