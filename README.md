@@ -4,7 +4,7 @@ My personal dashboard. Goals are missions with a deadline and a live countdown. 
 straight from my ticket ledger, and projects come from my project tracker. Every number on the
 page is real.
 
-**Live:** https://quandevcz.github.io/mission-control/
+**Live:** https://quandevcz.github.io/personal-dashboard/
 
 ## What it shows
 
