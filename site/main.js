@@ -22,12 +22,22 @@ const fmtDate = (s, opt = { day: 'numeric', month: 'short' }) =>
 
 /* ---------------- boot ---------------- */
 async function boot() {
-  const [goals, pub, history] = await Promise.all([
+  const [goals, pub, history, activity] = await Promise.all([
     getJSON('data/goals.json'),
     getJSON('data/public.json').catch(() => ({ projects: [] })),
     getJSON('data/history.json').catch(() => []),
+    // Private data exists only when served by serve.js on this PC — never on GitHub Pages.
+    getJSON('private/activity.json').catch(() => null),
   ]);
   Object.assign(state, { goals, pub, history });
+  if (activity) {
+    try {
+      const { mountJarvis } = await import('./jarvis.js');
+      await mountJarvis({ activity, goals, history, operator: goals.operator, fmtDate, esc, getJSON });
+    } catch (e) {
+      console.error('[jarvis] failed to mount', e);
+    }
+  }
   const cur = goals.currency || 'EUR';
   const nf = new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 });
   fmtMoney = (v) => nf.format(Math.round(v));
@@ -222,7 +232,7 @@ function renderChart() {
   }
 
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Running total profit, ${fmtMoney(s[0].total)} to ${fmtMoney(s[s.length - 1].total)}">
-    <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a00" stop-opacity=".35"/><stop offset="1" stop-color="#ff8a00" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.35"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:0"/></linearGradient></defs>
     ${grid}${xl}
     <path d="${area}" fill="url(#ag)"/>
     <path class="ln" d="${line}"/>

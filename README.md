@@ -35,11 +35,24 @@ profit updates without a deploy here.
 
 ```bash
 npm test            # node --test, no deps
+node collect.js     # private: build activity from git + Claude Code session logs
 node export.js      # refresh public project data (after /track)
-node serve.js       # http://localhost:4330
+node serve.js       # http://localhost:4330 (127.0.0.1 only)
 ```
 
-On Windows, `start.cmd` does all three steps.
+On Windows, `start.cmd` runs collect, export and serve, then opens Chrome.
+
+## Local mode (private)
+
+Served by `serve.js` on my PC, the page also loads `private/` (from the gitignored `data/jarvis/`)
+and switches to a private mode:
+- **This week**: build days, active hours, commits, and a main-goals vs side-projects focus split.
+- **Activity**: an 8-week heatmap. Hovering a day shows the projects worked on that day.
+- **Sunday check-in**: one win, what went wrong, and energy from 1 to 5, saved locally.
+
+`collect.js` keeps its own history, because Claude Code deletes session logs after about 30 days.
+Which projects count as "main" is set in `data/jarvis/config.json`. GitHub Pages has no
+`private/` folder, so the public page never loads any of this.
 
 ## Agents behind it
 

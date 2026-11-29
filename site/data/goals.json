@@ -18,31 +18,23 @@
     },
     {
       "id": "02",
-      "label": "Profit €5,000",
-      "source": "ledger",
-      "target": 5000,
-      "unit": "EUR",
-      "deadline": "2026-12-31"
+      "label": "3 testimonials",
+      "source": "manual",
+      "value": 0,
+      "target": 3,
+      "unit": "testimonials",
+      "deadline": "2027-01-31"
     },
     {
       "id": "03",
-      "label": "Ship 5 projects 4/4",
+      "label": "Ship 6 projects 4/4",
       "source": "projects",
-      "target": 5,
+      "target": 6,
       "unit": "projects",
-      "deadline": "2026-12-31"
+      "deadline": "2027-01-31"
     },
     {
       "id": "04",
-      "label": "Posts in December",
-      "source": "manual",
-      "value": 0,
-      "target": 20,
-      "unit": "posts",
-      "deadline": "2026-12-31"
-    },
-    {
-      "id": "05",
       "label": "Honours, semester 1",
       "source": "manual",
       "value": null,
@@ -50,5 +42,9 @@
       "unit": "flag",
       "deadline": "2027-01-29"
     }
+  ],
+  "habits": [
+    { "id": "posts", "label": "Post on X or Instagram", "target": 1, "per": "week", "source": "step" },
+    { "id": "build", "label": "Build days", "target": 4, "per": "week", "source": "activity" }
   ]
 }

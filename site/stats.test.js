@@ -3,7 +3,177 @@ import assert from 'node:assert/strict';
 import {
   profit, crossDate, windowSeries, periodDelta, shippedCount, missionProgress,
   nextMission, tminus, niceTicks, linePath, toPublic, upsertSnapshot, PUBLIC_FIELDS,
+  mondayOf, isBuildDay, weekSummary, heatLevel, heatmap, cleanCheckin, upsertCheckin,
+  planForWeek, toggleStep, verdict, shinyLocks, perfectionFlags,
 } from './stats.js';
+
+/* ---------------- Distraction detectors ---------------- */
+test('shinyLocks: only while not on track', () => {
+  const np = [{ name: 'cool-idea' }];
+  assert.deepEqual(shinyLocks(np, 'on'), []);
+  assert.deepEqual(shinyLocks(np, 'ready'), []);
+  assert.deepEqual(shinyLocks(np, 'off'), np);
+  assert.deepEqual(shinyLocks(np, 'none'), np);
+  assert.deepEqual(shinyLocks(undefined, 'off'), []);
+});
+
+test('perfectionFlags: work without ship progress', () => {
+  const today = new Date(2026, 11, 20, 12);
+  const history = [
+    { date: '2026-12-01', ships: { p: '1/4', s: '2/4', d: '4/4' } },
+    { date: '2026-12-20', ships: { p: '1/4', s: '3/4', d: '4/4' } },
+  ];
+  const activity = { days: [
+    { date: '2026-12-10', projects: { p: { minutes: 50, commits: 2 }, s: { minutes: 300, commits: 5 }, d: { minutes: 200, commits: 4 } } },
+    { date: '2026-12-15', projects: { p: { minutes: 90, commits: 1 } } },
+    { date: '2026-11-20', projects: { p: { minutes: 999, commits: 99 } } }, // outside the window
+  ] };
+  const f = perfectionFlags({ activity, history, names: { p: 'Portfolio' }, today });
+  assert.deepEqual(f, [{ id: 'p', name: 'Portfolio', commits: 3, minutes: 140, ship: '1/4' }]);
+});
+
+test('perfectionFlags stays quiet without enough history', () => {
+  const today = new Date(2026, 11, 20, 12);
+  const activity = { days: [{ date: '2026-12-19', projects: { p: { minutes: 500, commits: 9 } } }] };
+  assert.deepEqual(perfectionFlags({ activity, history: [{ date: '2026-12-19', ships: { p: '1/4' } }], today }), []);
+  assert.deepEqual(perfectionFlags({ activity, history: [{ date: '2026-12-17', ships: { p: '1/4' } }, { date: '2026-12-20', ships: { p: '1/4' } }], today }), []);
+});
+
+/* ---------------- Plan + verdict ---------------- */
+const mkPlan = (doneFlags) => ({
+  weeks: [{ week: '2026-11-30', steps: doneFlags.map((d, i) => ({ id: 's' + i, text: 't' + i, goal: '02', done: d, doneAt: null })) }],
+});
+const day = (n) => new Date(2026, 10, 29 + n, 12); // n=1 → Mon 30 Nov … n=7 → Sun 6 Dec
+
+test('planForWeek finds the week or null', () => {
+  assert.equal(planForWeek(mkPlan([false]), '2026-11-30').steps.length, 1);
+  assert.equal(planForWeek(mkPlan([false]), '2026-12-07'), null);
+  assert.equal(planForWeek(null, '2026-11-30'), null);
+});
+
+test('toggleStep ticks with a date and unticks; unknown step → null', () => {
+  const p = toggleStep(mkPlan([false, false]), '2026-11-30', 's1', true, day(2));
+  assert.deepEqual(p.weeks[0].steps[1], { id: 's1', text: 't1', goal: '02', done: true, doneAt: '2026-12-01' });
+  assert.equal(p.weeks[0].steps[0].done, false);
+  const q = toggleStep(p, '2026-11-30', 's1', false);
+  assert.equal(q.weeks[0].steps[1].doneAt, null);
+  assert.equal(toggleStep(p, '2026-11-30', 'nope', true), null);
+  assert.equal(toggleStep(p, '2027-01-04', 's1', true), null);
+});
+
+test('verdict: no plan', () => {
+  const v = verdict({ plan: null, today: day(1) });
+  assert.equal(v.status, 'none');
+  assert.equal(v.headline, 'NO PLAN');
+});
+
+test('verdict: step pace — Thursday with 4 steps needs 2', () => {
+  const thu = day(4);
+  assert.equal(verdict({ plan: planForWeek(mkPlan([true, false, false, false]), '2026-11-30'), today: thu }).status, 'off');
+  const v = verdict({ plan: planForWeek(mkPlan([true, true, false, false]), '2026-11-30'), today: thu });
+  assert.equal(v.status, 'on');
+  assert.equal(v.expected, 2);
+  const off = verdict({ plan: planForWeek(mkPlan([false, false, false, false]), '2026-11-30'), today: thu });
+  assert.match(off.reasons[0], /0 of 4 steps done and it's Thursday\. Behind by 2\./);
+});
+
+test('verdict: Monday with nothing done is still on track; Sunday needs everything', () => {
+  assert.equal(verdict({ plan: planForWeek(mkPlan([false, false, false, false]), '2026-11-30'), today: day(1) }).status, 'on');
+  assert.equal(verdict({ plan: planForWeek(mkPlan([true, true, true, false]), '2026-11-30'), today: day(7) }).status, 'off');
+  const v = verdict({ plan: planForWeek(mkPlan([true, true]), '2026-11-30'), today: day(7) });
+  assert.match(v.reasons[0], /Week cleared/);
+});
+
+test('verdict: build days — lost, zero slack, fine', () => {
+  const plan = planForWeek(mkPlan([true, true, true, true]), '2026-11-30');
+  // Saturday, 1 build day, today not built: 2 days left, need 3 → lost
+  assert.equal(verdict({ plan, buildDays: 1, buildTarget: 4, todayBuilt: false, today: day(6) }).status, 'off');
+  // Saturday, 2 build days: need 2, left 2 → warning only
+  const w = verdict({ plan, buildDays: 2, buildTarget: 4, todayBuilt: false, today: day(6) });
+  assert.equal(w.status, 'on');
+  assert.match(w.warnings[0], /Zero slack/);
+  // today already built counts: Saturday, 3 days incl. today, need 1, left 1 (Sunday)
+  assert.equal(verdict({ plan, buildDays: 3, buildTarget: 4, todayBuilt: true, today: day(6) }).warnings.length, 1);
+});
+
+test('verdict: a locked shiny project forces off track', () => {
+  const plan = planForWeek(mkPlan([true, true, true, true]), '2026-11-30');
+  const v = verdict({ plan, locks: [{ name: 'cool-idea' }], today: day(2) });
+  assert.equal(v.status, 'off');
+  assert.match(v.reasons[0], /cool-idea/);
+});
+
+/* ---------------- JARVIS ---------------- */
+const act = {
+  projects: [{ id: 'm', name: 'Main', focus: 'main' }, { id: 's', name: 'Side', focus: 'side' }],
+  days: [
+    { date: '2026-11-17', projects: { s: { minutes: 60, commits: 0 } } }, // last week, Tue
+    { date: '2026-11-22', projects: { m: { minutes: 10, commits: 1 } } }, // last week, Sun
+    { date: '2026-11-24', projects: { m: { minutes: 90, commits: 2 }, s: { minutes: 30, commits: 0 } } }, // this week, Tue
+    { date: '2026-11-25', projects: { s: { minutes: 10, commits: 0 } } }, // not a build day
+  ],
+};
+const wed = new Date(2026, 10, 25, 20);
+
+test('mondayOf treats Sunday as the end of the week', () => {
+  assert.equal(mondayOf(new Date(2026, 10, 29)), '2026-11-23');
+  assert.equal(mondayOf(new Date(2026, 10, 23)), '2026-11-23');
+});
+
+test('isBuildDay: 15 minutes or a commit', () => {
+  assert.equal(isBuildDay(act.days[3]), false);
+  assert.equal(isBuildDay(act.days[1]), true);
+});
+
+test('weekSummary splits main vs side and compares to last week', () => {
+  const w = weekSummary(act, wed);
+  assert.equal(w.week, '2026-11-23');
+  assert.equal(w.daysSoFar, 3);
+  assert.equal(w.cur.buildDays, 1);
+  assert.equal(w.cur.minutes, 130);
+  assert.equal(w.cur.main, 90);
+  assert.ok(Math.abs(w.cur.mainPct - 90 / 130) < 1e-9);
+  assert.equal(w.cur.top.name, 'Main');
+  assert.equal(w.prev.minutes, 70);
+  assert.equal(w.prev.buildDays, 2);
+});
+
+test('weekSummary on empty data', () => {
+  const w = weekSummary({ projects: [], days: [] }, wed);
+  assert.equal(w.cur.mainPct, null);
+  assert.equal(w.cur.top, null);
+});
+
+test('heatLevel thresholds', () => {
+  const d = (minutes, commits = 0) => ({ projects: { a: { minutes, commits } } });
+  assert.deepEqual([d(0), d(0, 1), d(29), d(30), d(90), d(180)].map(heatLevel), [0, 1, 1, 2, 3, 4]);
+});
+
+test('heatmap is weeks x 7, Monday first, future days flagged', () => {
+  const g = heatmap(act, 2, wed);
+  assert.equal(g.length, 2);
+  assert.equal(g[0][0].date, '2026-11-16');
+  assert.equal(g[1][1].date, '2026-11-24');
+  assert.equal(g[1][1].level, 3);
+  assert.equal(g[1][3].future, true);
+});
+
+test('cleanCheckin validates and trims', () => {
+  const sun = new Date(2026, 10, 29, 21);
+  assert.deepEqual(cleanCheckin({ win: '  shipped ', wrong: '', energy: 4 }, sun),
+    { week: '2026-11-23', date: '2026-11-29', win: 'shipped', wrong: '', energy: 4 });
+  assert.equal(cleanCheckin({ win: '', wrong: '', energy: 3 }, sun), null);
+  assert.equal(cleanCheckin({ win: 'x', energy: 6 }, sun), null);
+  assert.equal(cleanCheckin({ win: 'x', energy: '3' }, sun).energy, 3);
+  assert.equal(cleanCheckin({ win: 'x'.repeat(900), energy: 1 }, sun).win.length, 500);
+});
+
+test('upsertCheckin keeps one entry per week', () => {
+  let l = upsertCheckin([], { week: '2026-11-23', win: 'a' });
+  l = upsertCheckin(l, { week: '2026-11-16', win: 'b' });
+  l = upsertCheckin(l, { week: '2026-11-23', win: 'c' });
+  assert.deepEqual(l.map((c) => c.win), ['b', 'c']);
+});
 
 const ledger = {
   lots: [

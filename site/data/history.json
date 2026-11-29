@@ -4,5 +4,22 @@
     "shipped": 3,
     "active": 3,
     "total": 9
+  },
+  {
+    "date": "2026-11-29",
+    "shipped": 3,
+    "active": 3,
+    "total": 9,
+    "ships": {
+      "sauna-asia": "2/4",
+      "forge": "3/4 + vynecháno",
+      "elektrolab": "4/4",
+      "portfolio": "1/4",
+      "chord-hands": "4/4",
+      "night-racer": "3/4",
+      "cognispace": "4/4",
+      "anubi": "3/4",
+      "ples-2027": null
+    }
   }
 ]

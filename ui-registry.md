@@ -96,3 +96,56 @@ File: `site/main.js` `renderChart`
 | Ticks | 12px `--tx-3` |
 | Hover | dashed vertical cursor `--tx-3`; 10px dot with a 2px `--card` ring and a soft glow; tooltip card `--card-2` + `--line`, radius `--r-tile` |
 | Ranges | pill segmented control: 30D / 90D / ALL |
+
+## JARVIS mode (private, local only) — added 2026-11-29
+
+Turned on by `html.jarvis`, which `site/jarvis.js` sets only when `private/activity.json` loads.
+Only the tokens change; every component above keeps its shape.
+
+| Property | Token | Value |
+|---|---|---|
+| Accent | `--accent` | `#22d3ee` (cyan) |
+| Accent tint | `--accent-tint` | `rgba(34,211,238,.13)` |
+| Accent edge | `--accent-edge` | `rgba(34,211,238,.38)` |
+| Accent glow | `--accent-glow` | `rgba(34,211,238,.7)` |
+
+Never hardcode the accent color: the chart gradient uses `style="stop-color:var(--accent)"`.
+
+### Logo (`.jlogo`)
+- The downloaded artwork (866×650, black on white) is cropped to its glyphs with a 103×26px window.
+- It's inverted to white with `filter: invert(1); mix-blend-mode: screen`.
+- It's served from `private/logo.webp` and never committed.
+
+### Hero scan-line
+- `.card.hero::after`: a 1px line, `linear-gradient(90deg, transparent, --accent-edge, transparent)`.
+- It sweeps down the card every 7s, and is turned off under reduced motion.
+
+### Split bar (focus: main vs side)
+- 10px tall, `--r-pill`, with a 2px surface gap between segments.
+- Main uses `--accent` with the 45° hatch, like `.bar`; side uses `--track`.
+- A legend with 10px swatches sits below it, and the text always says the % (identity is never color alone).
+
+### Heatmap
+- Cells are 20px tall, columns are `1fr`, gap 6px, radius 4px.
+- Levels use one hue (sequential): 0 `--track` · 1 cyan 22% · 2 45% · 3 70% · 4 `--accent` with a soft glow.
+- Future days are transparent with a dashed `--line` outline.
+- The tooltip reuses `.tip` and shows the top 3 projects for the day.
+
+### Check-in form
+- Textareas: `--card-2`, hairline border, `--r-tile`, 12px 14px padding. On focus, the border is `--accent-edge` with a 3px `--accent-tint` ring.
+- Energy picker: `.pill` radios, with the active one in the accent tint.
+- Primary button `.btn`: white fill, dark text, `--r-pill`, 600 weight, scale .97 when pressed.
+
+### Verdict hero (JARVIS) — added 2026-11-29
+- `.card.hero.verdict` (the only glow). State classes: `v-on` / `v-ready` show the headline in
+  `--accent`, `v-off` in `--bad` with a red glow, and `v-none` in `--tx-2`.
+- Headline `clamp(44px, 6vw, 64px)` / 300, tracking −0.03em. Reasons: 14px with dash bullets,
+  and warnings in amber `#fbbf24`.
+- A stats row (3 columns, 26px/600 with a muted `/target`) is pinned to the bottom. The footer
+  shows the week-end countdown in the state color.
+
+### Step row (JARVIS) — added 2026-11-29
+- `.step`: `--card-2`, hairline, `--r-tile`, 12px 14px padding; hover border `--line-hi`.
+- Custom 20px checkbox, radius 6px: `--tx-3` border, checked fill `--accent` with a dark tick.
+- Done: text `--tx-3` with a line-through, plus "· done Tue" as a caption.
+- Steps are grouped under an `.eyebrow` with the goal label ("02 · 3 TESTIMONIALS").

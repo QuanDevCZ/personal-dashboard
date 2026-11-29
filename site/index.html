@@ -15,7 +15,7 @@
 <body>
 <main class="frame">
   <header class="top">
-    <div class="brand">
+    <div class="brand" id="brand">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>
       Mission Control
     </div>
@@ -26,7 +26,7 @@
   </header>
 
   <section class="hello">
-    <h1>Welcome back, <em id="op">Operator</em></h1>
+    <h1><span id="greet">Welcome back</span>, <em id="op">Operator</em></h1>
     <p id="today"></p>
   </section>
 
@@ -47,7 +47,7 @@
     </section>
 
     <!-- money -->
-    <section class="card c7" aria-labelledby="h-money">
+    <section class="card c7" id="card-money" aria-labelledby="h-money">
       <div class="chart-top">
         <div>
           <span class="label" id="h-money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Total profit</span>
@@ -99,7 +99,7 @@
     </div>
 
     <!-- projects -->
-    <section class="card c12" aria-labelledby="h-proj">
+    <section class="card c12" id="card-projects" aria-labelledby="h-proj">
       <div class="card-head">
         <span class="label" id="h-proj"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Projects</span>
         <span class="caption" id="p-meta"></span>

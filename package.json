@@ -4,7 +4,8 @@
   "type": "module",
   "description": "Personal dashboard: missions, money and shipped projects. Zero dependencies.",
   "scripts": {
-    "test": "node --test site/*.test.js",
-    "export": "node export.js"
+    "test": "node --test site/*.test.js collect-lib.test.js",
+    "export": "node export.js",
+    "collect": "node collect.js"
   }
 }

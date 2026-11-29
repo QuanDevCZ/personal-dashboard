@@ -23,6 +23,7 @@ const snap = {
   shipped: shippedCount(projects),
   active: projects.filter((p) => p.status === 'building').length,
   total: projects.length,
+  ships: Object.fromEntries(projects.map((p) => [p.id, p.ship])), // for the perfection detector
 };
 writeFileSync(HIST, JSON.stringify(upsertSnapshot(history, snap), null, 2) + '\n');
 
