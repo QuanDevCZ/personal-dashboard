@@ -90,7 +90,7 @@ button { font: inherit; color: inherit; }
 }
 .side-nav a svg, .side-bottom a svg, .side-link svg { width: 17px; height: 17px; flex: none; }
 .side-nav a:hover, .side-bottom a:hover, .side-link:hover { background: var(--card-2); color: var(--tx); }
-.side-link[hidden] { display: none; }
+.side-link[hidden], .side-nav a[hidden] { display: none; }
 .side-nav a.active { background: var(--card-2); color: var(--tx); box-shadow: inset 0 0 0 1px var(--line); }
 .side-nav a.active svg { color: var(--accent); }
 .side-nav a.soon { color: var(--tx-3); cursor: default; }
@@ -238,7 +238,7 @@ button.pill:hover { border-color: var(--line-hi); color: var(--tx); }
 
 /* ---------- missions: thin bar columns (the reference's "Sales conversion") ---------- */
 .mbars { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 18px; margin-top: 18px; }
-.mb { display: grid; gap: 6px; min-width: 0; }
+.mb { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .mb-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
 .mb-top .num { font-size: 20px; }
 .mb-bars { display: flex; align-items: flex-end; gap: 3px; height: 108px; margin: 4px 0 6px; }
@@ -486,6 +486,47 @@ body.bento-resizing, body.bento-resizing * { cursor: ew-resize !important; user-
 .foot #bento-reset { margin-left: auto; }
 
 /* ---------- responsive ---------- */
+/* ---------- Editors (JARVIS): quick goal controls, goal editor, income log ---------- */
+.mb-ctrl { display: flex; gap: 6px; margin-top: 4px; }
+.mini {
+  padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card-2); color: var(--tx-2); font: 500 12px var(--font); cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.mini:hover:not(:disabled) { border-color: var(--line-hi); color: var(--tx); }
+.mini:disabled { opacity: .4; cursor: default; }
+.mini[data-armed='1'] { border-color: var(--bad); color: var(--bad); }
+.err { color: var(--bad) !important; }
+.goal-editor { display: grid; gap: 14px; margin-top: 16px; }
+.ge-rows { display: grid; gap: 10px; }
+.ge-row {
+  display: grid; grid-template-columns: minmax(140px, 2fr) 1.4fr .7fr 1fr 1.1fr .7fr 28px; gap: 8px; align-items: end;
+  padding: 10px; background: var(--card-2); border: 1px solid var(--line); border-radius: var(--r-tile);
+}
+.ge-row label, .inc-form label, .ge-why { display: grid; gap: 4px; min-width: 0; }
+.ge-row label[hidden] { display: none; }
+.goal-editor input, .goal-editor select, .goal-editor textarea, .inc-form input {
+  width: 100%; min-width: 0; padding: 7px 9px;
+  background: var(--card); color: var(--tx); border: 1px solid var(--line); border-radius: 8px;
+  font: 13px var(--font); color-scheme: dark;
+}
+.goal-editor textarea { resize: vertical; line-height: 1.45; }
+.goal-editor :is(input, select, textarea):focus, .inc-form input:focus { outline: none; border-color: var(--accent-edge); box-shadow: 0 0 0 3px var(--accent-tint); }
+.ge-del {
+  width: 28px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px;
+  background: transparent; color: var(--tx-3); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.ge-del:hover { color: var(--bad); border-color: var(--bad); }
+#ge-add { justify-self: start; cursor: pointer; }
+.ge-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+#goals-edit { cursor: pointer; }
+#card-missions .card-head { gap: 8px; }
+#card-missions .card-head .badge { margin-left: auto; }
+.inc-form { display: grid; grid-template-columns: 1fr 1fr 2fr auto; gap: 8px; align-items: end; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+#inc-msg { min-height: 1.2em; margin: 6px 0 0; }
+.inc-table { margin-top: 4px; }
+.inc-table td { white-space: normal; }
+
 @media (max-width: 1240px) {
   .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 }
@@ -494,6 +535,10 @@ body.bento-resizing, body.bento-resizing * { cursor: ew-resize !important; user-
   .ci-form, .ci-view { grid-template-columns: 1fr; }
   .bento > .cell { grid-column: span 12; }
   .bento-resize { display: none; }
+  .ge-row { grid-template-columns: 1fr 1fr; }
+  .ge-row .ge-name { grid-column: span 2; }
+  .inc-form { grid-template-columns: 1fr 1fr; }
+  .inc-form .inc-note { grid-column: span 2; }
   /* Sidebar becomes a sticky top bar with a scrollable row of sections. */
   .app, .app.side-collapsed { grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 0; border: 0; border-radius: 0; }
   .side {

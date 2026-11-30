@@ -27,7 +27,7 @@
     </div>
     <nav class="side-nav" id="side-nav">
       <a href="#top" data-nav="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
-      <a href="#card-money" data-nav="card-money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Money</span></a>
+      <a href="#card-money" data-nav="card-money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Income</span></a>
       <a href="#card-missions" data-nav="card-missions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Missions</span></a>
       <a href="#card-projects" data-nav="card-projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Projects</span></a>
     </nav>
@@ -48,32 +48,32 @@
       </div>
     </header>
 
-    <!-- KPI row -->
+    <!-- KPI row: filled by main.js (public) or with my income (JARVIS) -->
     <section class="kpis" aria-label="Key numbers">
       <article class="card kpi-card">
-        <div class="kpi-head"><span class="label">Total profit</span><span class="badge" id="k-total-b" hidden></span></div>
-        <div class="num" id="k-total">—</div>
-        <div class="caption" id="k-total-c">&nbsp;</div>
+        <div class="kpi-head"><span class="label" id="kl0">&nbsp;</span><span class="badge" id="kb0" hidden></span></div>
+        <div class="num" id="kn0">—</div>
+        <div class="caption" id="kc0">&nbsp;</div>
       </article>
       <article class="card kpi-card">
-        <div class="kpi-head"><span class="label">Last 30 days</span><span class="badge" id="k-30-b" hidden></span></div>
-        <div class="num" id="k-30">—</div>
-        <div class="caption" id="k-30-c">&nbsp;</div>
+        <div class="kpi-head"><span class="label" id="kl1">&nbsp;</span><span class="badge" id="kb1" hidden></span></div>
+        <div class="num" id="kn1">—</div>
+        <div class="caption" id="kc1">&nbsp;</div>
       </article>
       <article class="card kpi-card">
-        <div class="kpi-head"><span class="label">Tickets</span><span class="badge muted" id="k-tix-b" hidden></span></div>
-        <div class="num" id="k-tix">—</div>
-        <div class="caption" id="k-tix-c">&nbsp;</div>
+        <div class="kpi-head"><span class="label" id="kl2">&nbsp;</span><span class="badge" id="kb2" hidden></span></div>
+        <div class="num" id="kn2">—</div>
+        <div class="caption" id="kc2">&nbsp;</div>
       </article>
       <article class="card kpi-card">
-        <div class="kpi-head"><span class="label">Pulling</span><span class="badge muted" id="k-pull-b" hidden></span></div>
-        <div class="num" id="k-pull">—</div>
-        <div class="caption" id="k-pull-c">&nbsp;</div>
+        <div class="kpi-head"><span class="label" id="kl3">&nbsp;</span><span class="badge" id="kb3" hidden></span></div>
+        <div class="num" id="kn3">—</div>
+        <div class="caption" id="kc3">&nbsp;</div>
       </article>
       <article class="card kpi-card">
-        <div class="kpi-head"><span class="label">Shipped 4/4</span><span class="badge muted" id="k-ship-b" hidden></span></div>
-        <div class="num" id="k-ship">—</div>
-        <div class="caption" id="k-ship-c">&nbsp;</div>
+        <div class="kpi-head"><span class="label" id="kl4">&nbsp;</span><span class="badge" id="kb4" hidden></span></div>
+        <div class="num" id="kn4">—</div>
+        <div class="caption" id="kc4">&nbsp;</div>
       </article>
     </section>
 
@@ -94,10 +94,10 @@
       </section>
 
       <!-- money -->
-      <section class="card c7" id="card-money" aria-labelledby="h-money">
+      <section class="card c7" id="card-money" aria-labelledby="h-money" hidden>
         <div class="chart-top">
           <div>
-            <span class="label" id="h-money">Total profit</span>
+            <span class="label" id="h-money">Income</span>
             <p class="sub" id="m-delta">&nbsp;</p>
           </div>
           <div class="chart-num">
@@ -111,7 +111,7 @@
           <button class="pill" type="button" data-r="all" aria-pressed="true">ALL</button>
         </div>
         <div class="chart" id="chart"><div class="offline">Loading ledger…</div></div>
-        <details class="data"><summary>View data</summary><div class="tw"><table id="m-table"></table></div></details>
+        <div id="income-box"></div>
       </section>
 
       <!-- missions -->
@@ -125,7 +125,7 @@
       </section>
 
       <!-- why -->
-      <section class="card why c5" id="card-why" aria-labelledby="h-why">
+      <section class="card why c12" id="card-why" aria-labelledby="h-why">
         <span class="label" id="h-why">Why I'm doing this</span>
         <blockquote id="why"></blockquote>
       </section>
@@ -141,7 +141,7 @@
     </div>
 
     <footer class="foot">
-      <span>Money: live from the ticket ledger · Projects: exported from my tracker</span>
+      <span>Goals and projects as of the last update · income stays private</span>
       <span id="foot-upd"></span>
     </footer>
   </main>

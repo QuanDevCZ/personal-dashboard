@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  profit, crossDate, windowSeries, periodDelta, shippedCount, missionProgress,
+  incomeStats, cleanIncome, validateGoals, applyIncomeMilestones, crossDate, windowSeries, periodDelta, shippedCount, missionProgress,
   nextMission, tminus, niceTicks, linePath, toPublic, upsertSnapshot, PUBLIC_FIELDS,
   mondayOf, isBuildDay, weekSummary, heatLevel, heatmap, cleanCheckin, upsertCheckin,
   planForWeek, toggleStep, verdict, shinyLocks, perfectionFlags,
@@ -175,40 +175,88 @@ test('upsertCheckin keeps one entry per week', () => {
   assert.deepEqual(l.map((c) => c.win), ['b', 'c']);
 });
 
-const ledger = {
-  lots: [
-    { cost: 37, qty: 4, sales: [{ date: '2026-09-20', price: 48, qty: 4, fee: 0 }] },
-    { cost: 65, qty: 2, sales: [{ date: '2026-09-18', price: 120, qty: 2, fee: 5 }] },
-    { cost: 50, qty: 2, sales: [] },
-  ],
-  pulls: [{ date: '2026-09-20', profit: 30 }, { date: null, profit: 10 }],
-};
+const entries = [
+  { id: 'a', date: '2026-09-20', amount: 44, note: 'site' },
+  { id: 'b', date: '2026-09-18', amount: 110, note: '' },
+  { id: 'c', date: '2026-09-20', amount: 30 },
+  { id: 'd', date: '2026-09-21', amount: 0 }, // ignored
+];
 
-test('profit matches ticket-tracker: qty × (price − cost) + pulling, fees ignored', () => {
-  const p = profit(ledger);
-  assert.equal(p.tickets, 4 * (48 - 37) + 2 * (120 - 65)); // 44 + 110
-  assert.equal(p.pulls, 40);
-  assert.equal(p.total, 194);
-  assert.equal(p.firstDate, '2026-09-18');
-  assert.deepEqual(p.series, [
+test('incomeStats: total, running series, this month, count', () => {
+  const s = incomeStats(entries, new Date(2026, 8, 25));
+  assert.equal(s.total, 184);
+  assert.equal(s.thisMonth, 184);
+  assert.equal(s.count, 3);
+  assert.equal(s.firstDate, '2026-09-18');
+  assert.deepEqual(s.series, [
     { date: '2026-09-18', value: 110, total: 110 },
-    { date: '2026-09-20', value: 74, total: 184 }, // undated pull counts in total, not in series
+    { date: '2026-09-20', value: 74, total: 184 },
   ]);
+  assert.equal(incomeStats(entries, new Date(2026, 9, 2)).thisMonth, 0); // October
 });
 
-test('profit survives an empty or missing ledger', () => {
-  assert.deepEqual(profit(null), { total: 0, tickets: 0, pulls: 0, firstDate: null, series: [] });
+test('incomeStats survives an empty or missing log', () => {
+  assert.deepEqual(incomeStats(null), { total: 0, thisMonth: 0, count: 0, firstDate: null, series: [] });
+});
+
+test('cleanIncome validates date and amount, trims the note', () => {
+  assert.deepEqual(cleanIncome({ date: '2026-11-28', amount: '200', note: '  first site  ' }), { date: '2026-11-28', amount: 200, note: 'first site' });
+  assert.equal(cleanIncome({ date: '2026-11-28', amount: 0 }), null);
+  assert.equal(cleanIncome({ date: '2026-11-28', amount: -5 }), null);
+  assert.equal(cleanIncome({ date: '28.11.2026', amount: 5 }), null);
+  assert.equal(cleanIncome({ date: '2026-13-45', amount: 5 }), null);
+  assert.equal(cleanIncome({ date: '2026-11-28', amount: 1e9 }), null);
+});
+
+test('validateGoals cleans, renumbers and rejects bad input', () => {
+  const ok = validateGoals({
+    why: ['  Build it. ', '', 'b', 'c', 'd'],
+    missions: [
+      { id: '07', label: ' First money ', source: 'income', target: 1, deadline: '2026-12-01', doneOn: '2026-11-28' },
+      { label: '3 testimonials', source: 'manual', target: 3, unit: 'testimonials', value: '1', deadline: '2027-01-31' },
+      { label: 'Honours', source: 'manual', target: 1, unit: 'flag', value: null, deadline: '2027-01-29' },
+    ],
+  });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(ok.why, ['Build it.', 'b', 'c']);
+  assert.deepEqual(ok.missions.map((m) => m.id), ['01', '02', '03']);
+  assert.equal(ok.missions[0].unit, 'CZK');
+  assert.equal(ok.missions[0].doneOn, '2026-11-28');
+  assert.equal(ok.missions[1].value, 1);
+  assert.equal(ok.missions[2].value, null);
+  assert.equal('value' in ok.missions[0], false);
+
+  const bad = (m) => validateGoals({ missions: [{ label: 'x', source: 'manual', target: 1, deadline: '2027-01-01', ...m }] });
+  assert.equal(bad({ label: '' }).ok, false);
+  assert.equal(bad({ source: 'ledger' }).ok, false);
+  assert.equal(bad({ target: 0 }).ok, false);
+  assert.equal(bad({ deadline: 'soon' }).ok, false);
+  assert.equal(bad({ value: 'lots' }).ok, false);
+  assert.equal(validateGoals({ missions: Array(9).fill({ label: 'x', source: 'manual', target: 1, deadline: '2027-01-01' }) }).ok, false);
+  assert.equal(validateGoals({}).ok, false);
+});
+
+test('applyIncomeMilestones records and clears doneOn for income goals only', () => {
+  const income = incomeStats(entries);
+  const out = applyIncomeMilestones([
+    { id: '01', source: 'income', target: 100 },
+    { id: '02', source: 'income', target: 1e6, doneOn: '2026-01-01' },
+    { id: '03', source: 'manual', target: 1, doneOn: '2026-01-01' },
+  ], income);
+  assert.equal(out[0].doneOn, '2026-09-18');
+  assert.equal('doneOn' in out[1], false);
+  assert.equal(out[2].doneOn, '2026-01-01');
 });
 
 test('crossDate finds the first day the running total hits the target', () => {
-  const { series } = profit(ledger);
+  const { series } = incomeStats(entries);
   assert.equal(crossDate(series, 1), '2026-09-18');
   assert.equal(crossDate(series, 150), '2026-09-20');
   assert.equal(crossDate(series, 1e6), null);
 });
 
 test('windowSeries fills gaps with the running total', () => {
-  const { series } = profit(ledger);
+  const { series } = incomeStats(entries);
   const w = windowSeries(series, 4, new Date(2026, 8, 21));
   assert.deepEqual(w.map((d) => [d.date, d.total]), [
     ['2026-09-18', 110], ['2026-09-19', 110], ['2026-09-20', 184], ['2026-09-21', 184],
@@ -218,7 +266,7 @@ test('windowSeries fills gaps with the running total', () => {
 });
 
 test('periodDelta compares the last N days to the N before', () => {
-  const { series } = profit(ledger);
+  const { series } = incomeStats(entries);
   const d = periodDelta(series, 2, new Date(2026, 8, 20)); // 19–20 vs 17–18
   assert.equal(d.cur, 74);
   assert.equal(d.prev, 110);
@@ -233,14 +281,14 @@ test('shippedCount counts 4/4 and skips abandoned', () => {
 });
 
 test('missionProgress: done, live, late, pending', () => {
-  const money = profit(ledger);
+  const income = incomeStats(entries);
   const now = new Date(2026, 10, 27, 12).getTime();
-  const done = missionProgress({ id: '01', source: 'ledger', target: 1, deadline: '2026-12-01' }, { money, now });
+  const done = missionProgress({ id: '01', source: 'income', target: 1, deadline: '2026-12-01' }, { income, now });
   assert.equal(done.status, 'done');
   assert.equal(done.doneOn, '2026-09-18');
   assert.equal(done.pct, 1);
 
-  const live = missionProgress({ id: '02', source: 'ledger', target: 388, deadline: '2026-12-31' }, { money, now });
+  const live = missionProgress({ id: '02', source: 'income', target: 368, deadline: '2026-12-31' }, { income, now });
   assert.equal(live.status, 'live');
   assert.equal(live.pct, 0.5);
   assert.ok(live.msLeft > 0);
@@ -252,8 +300,13 @@ test('missionProgress: done, live, late, pending', () => {
   assert.equal(pend.status, 'pending');
   assert.equal(pend.value, null);
 
-  const noData = missionProgress({ id: '05', source: 'ledger', target: 1, deadline: '2026-12-31' }, { money: null, now });
-  assert.equal(noData.status, 'pending'); // ledger offline → unknown, not failed
+  // Public page: no income data → income goals use the recorded doneOn, amount stays hidden.
+  const pubDone = missionProgress({ id: '05', source: 'income', target: 1, deadline: '2026-12-31', doneOn: '2026-11-28' }, { income: null, now });
+  assert.equal(pubDone.status, 'done');
+  assert.equal(pubDone.doneOn, '2026-11-28');
+  const pubOpen = missionProgress({ id: '06', source: 'income', target: 5000, deadline: '2026-12-31' }, { income: null, now });
+  assert.equal(pubOpen.status, 'pending');
+  assert.equal(pubOpen.value, null);
 });
 
 test('nextMission picks the nearest unfinished deadline', () => {

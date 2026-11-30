@@ -15,33 +15,81 @@ export const endOfDay = (s) => {
 };
 
 /**
- * Profit from a ticket-tracker ledger, computed the same way the app does:
- * tickets = qty × (price − cost) per sale, plus the profit of every pulling job.
- * Returns totals and a daily series with a running total, oldest first.
+ * My income from my own log (data/jarvis/income.json, private): entries [{ id, date, amount, note }].
+ * Returns the total, this month's sum, the entry count and a daily series with a running total.
  */
-export function profit(ledger) {
+export function incomeStats(entries, today = new Date()) {
   const byDay = new Map();
-  const add = (date, v) => { if (date) byDay.set(date, (byDay.get(date) || 0) + v); };
-  let tickets = 0;
-  let pulls = 0;
-  for (const lot of ledger?.lots || []) {
-    for (const s of lot.sales || []) {
-      const v = (+s.qty || 0) * ((+s.price || 0) - (+lot.cost || 0));
-      tickets += v;
-      add(s.date, v);
-    }
-  }
-  for (const p of ledger?.pulls || []) {
-    const v = +p.profit || 0;
-    pulls += v;
-    add(p.date, v);
+  let total = 0;
+  for (const e of entries || []) {
+    const v = +e.amount || 0;
+    if (!e.date || !v) continue;
+    total += v;
+    byDay.set(e.date, (byDay.get(e.date) || 0) + v);
   }
   let run = 0;
   const series = [...byDay.keys()].sort().map((date) => {
     run += byDay.get(date);
     return { date, value: byDay.get(date), total: run };
   });
-  return { total: tickets + pulls, tickets, pulls, firstDate: series[0]?.date ?? null, series };
+  const month = ymd(today).slice(0, 7);
+  const thisMonth = series.filter((d) => d.date.startsWith(month)).reduce((a, d) => a + d.value, 0);
+  return { total, thisMonth, count: (entries || []).filter((e) => +e.amount).length, firstDate: series[0]?.date ?? null, series };
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const validDate = (s) => typeof s === 'string' && DATE_RE.test(s) && !Number.isNaN(Date.parse(s + 'T12:00:00'));
+const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
+/** Validate one income entry from the form. Returns a clean entry (without id) or null. */
+export function cleanIncome(body) {
+  const amount = Math.round(Number(body?.amount) * 100) / 100;
+  if (!validDate(body?.date) || !(amount > 0) || amount > 10_000_000) return null;
+  return { date: body.date, amount, note: text(body?.note, 200) };
+}
+
+/**
+ * Validate the goals editor payload { why: [..], missions: [..] }.
+ * Returns { ok: true, why, missions } or { ok: false, error }. Mission ids are re-numbered 01, 02…
+ */
+export function validateGoals(body) {
+  const why = (Array.isArray(body?.why) ? body.why : []).map((l) => text(l, 200)).filter(Boolean).slice(0, 3);
+  const list = Array.isArray(body?.missions) ? body.missions : null;
+  if (!list) return { ok: false, error: 'missions must be a list' };
+  if (list.length > 8) return { ok: false, error: 'At most 8 goals — focus beats a long list.' };
+  const missions = [];
+  for (const [i, m] of list.entries()) {
+    const label = text(m?.label, 60);
+    const source = m?.source;
+    const unit = text(m?.unit, 20) || (source === 'income' ? 'CZK' : '');
+    const target = Number(m?.target);
+    if (!label) return { ok: false, error: `Goal ${i + 1} needs a name.` };
+    if (!['manual', 'income', 'projects'].includes(source)) return { ok: false, error: `Goal ${i + 1}: unknown source.` };
+    if (!(target > 0) || target > 10_000_000) return { ok: false, error: `Goal ${i + 1}: target must be above 0.` };
+    if (!validDate(m?.deadline)) return { ok: false, error: `Goal ${i + 1}: pick a deadline.` };
+    const out = { id: String(i + 1).padStart(2, '0'), label, source, target, unit, deadline: m.deadline };
+    if (source === 'manual') {
+      const v = m?.value;
+      out.value = v === null || v === '' || v === undefined ? null : Math.max(0, Number(v));
+      if (out.value !== null && Number.isNaN(out.value)) return { ok: false, error: `Goal ${i + 1}: progress must be a number.` };
+    }
+    if (validDate(m?.doneOn)) out.doneOn = m.doneOn;
+    missions.push(out);
+  }
+  return { ok: true, why, missions };
+}
+
+/**
+ * Record when income goals were reached, so the public page can show "done" without the amount.
+ * Returns a new missions list; doneOn is set for reached goals and removed for goals no longer reached.
+ */
+export function applyIncomeMilestones(missions, income) {
+  return (missions || []).map((m) => {
+    if (m.source !== 'income') return m;
+    const when = crossDate(income.series, m.target);
+    const { doneOn, ...rest } = m;
+    return when ? { ...rest, doneOn: when } : rest;
+  });
 }
 
 /** First date the running total reached `target`, or null. */
@@ -89,16 +137,20 @@ export const shippedCount = (projects) =>
 
 /**
  * Progress of one mission.
- * ctx = { money: profit() result | null, shipped: number | null, now: ms }
+ * ctx = { income: incomeStats() result | null, shipped: number | null, now: ms }
  * status: 'done' | 'live' | 'late' | 'pending' (no value known yet).
+ * Income goals without private data (the public page) fall back to the recorded doneOn.
  */
 export function missionProgress(m, ctx) {
   const now = ctx.now ?? Date.now();
   let value = null;
   let doneOn = null;
-  if (m.source === 'ledger' && ctx.money) {
-    value = ctx.money.total;
-    doneOn = crossDate(ctx.money.series, m.target);
+  if (m.source === 'income' && ctx.income) {
+    value = ctx.income.total;
+    doneOn = crossDate(ctx.income.series, m.target);
+  } else if (m.source === 'income' && m.doneOn) {
+    value = m.target; // reached — amount stays private
+    doneOn = m.doneOn;
   } else if (m.source === 'projects' && ctx.shipped != null) {
     value = ctx.shipped;
   } else if (m.source === 'manual') {

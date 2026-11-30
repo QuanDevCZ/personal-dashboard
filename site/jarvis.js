@@ -9,6 +9,176 @@ let ctx;
 let checkins = [];
 let editing = false;
 let plans = { weeks: [] };
+let goals = null;      // latest goals.json (updated from every save)
+let incomeLog = null;  // latest data/jarvis/income.json
+let editingGoals = false;
+
+/** POST JSON to serve.js; throws with the server's message on failure. */
+async function post(url, body) {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const t = await r.text();
+  if (!r.ok) throw new Error(t || `HTTP ${r.status}`);
+  return JSON.parse(t);
+}
+
+/* ---------------- Goals: quick +1 and the editor ---------------- */
+function initGoalEditing() {
+  const head = document.querySelector('#card-missions .card-head');
+  head.insertAdjacentHTML('beforeend', '<button type="button" class="pill" id="goals-edit">Edit goals</button>');
+  $('goals-edit').addEventListener('click', () => (editingGoals ? closeEditor() : openEditor()));
+
+  // Quick controls rendered by main.js under each manual goal (listener on the card, so it
+  // survives the editor replacing the #missions container).
+  $('card-missions').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-goal]');
+    if (!b || editingGoals) return;
+    const missions = goals.missions.map((m) => {
+      if (m.id !== b.dataset.goal) return m;
+      if ('set' in b.dataset) return { ...m, value: b.dataset.set === '' ? null : Number(b.dataset.set) };
+      return { ...m, value: Math.max(0, (m.value || 0) + Number(b.dataset.inc)) };
+    });
+    b.disabled = true;
+    try { await saveGoals({ why: goals.why, missions }); } catch (err) { b.disabled = false; flash(err.message); }
+  });
+}
+
+async function saveGoals(payload) {
+  goals = await post('private/goals', payload);
+  ctx.setGoals(goals);
+  const p = document.querySelector('.hello .purpose');
+  if (p && goals.why?.[0]) p.textContent = goals.why[0];
+}
+
+function flash(msg) {
+  const el = $('goals-msg') || document.querySelector('#card-missions .sub');
+  if (el) { el.textContent = msg; el.classList.add('err'); }
+}
+
+const SOURCES = [['manual', 'I update it'], ['income', 'My income (CZK)'], ['projects', 'Projects shipped 4/4']];
+
+function goalRow(m = { label: '', source: 'manual', target: 1, unit: '', deadline: '', value: 0 }) {
+  const opt = SOURCES.map(([v, l]) => `<option value="${v}" ${m.source === v ? 'selected' : ''}>${l}</option>`).join('');
+  const flag = m.unit === 'flag';
+  return `<div class="ge-row">
+    <label class="ge-name"><span class="caption">Goal</span><input name="label" maxlength="60" value="${ctx.esc(m.label)}" placeholder="e.g. 3 testimonials" required></label>
+    <label><span class="caption">Measured by</span><select name="source">${opt}</select></label>
+    <label><span class="caption">Target</span><input name="target" type="number" min="0.01" step="any" value="${ctx.esc(m.target)}" required></label>
+    <label><span class="caption">Unit</span><input name="unit" maxlength="20" value="${ctx.esc(m.unit)}" placeholder="testimonials · flag = yes/no"></label>
+    <label><span class="caption">Deadline</span><input name="deadline" type="date" value="${ctx.esc(m.deadline)}" required></label>
+    <label class="ge-val"><span class="caption">Progress</span><input name="value" type="number" min="0" step="any" value="${m.value ?? ''}" placeholder="${flag ? '1 = yes' : '0'}"></label>
+    <button type="button" class="ge-del" aria-label="Delete goal" title="Delete goal">×</button>
+  </div>`;
+}
+
+function openEditor() {
+  editingGoals = true;
+  $('goals-edit').textContent = 'Cancel';
+  const why = goals.why || [];
+  $('missions').outerHTML = `<form class="goal-editor" id="goal-editor" novalidate>
+      <div class="ge-rows" id="ge-rows">${goals.missions.map(goalRow).join('')}</div>
+      <button type="button" class="pill" id="ge-add">+ Add goal</button>
+      <label class="ge-why"><span class="caption">Why I'm doing this (up to 3 lines)</span>
+        <textarea name="why" rows="3" maxlength="620">${ctx.esc(why.join('\n'))}</textarea></label>
+      <div class="ge-actions"><button type="submit" class="btn">Save goals</button><span class="caption" id="goals-msg" aria-live="polite">Saved goals go public on your next push.</span></div>
+    </form>`;
+  const form = $('goal-editor');
+  const syncProgress = (row) => { row.querySelector('.ge-val').hidden = row.querySelector('[name=source]').value !== 'manual'; };
+  form.querySelectorAll('.ge-row').forEach(syncProgress);
+  form.addEventListener('change', (e) => { const row = e.target.closest('.ge-row'); if (row) syncProgress(row); });
+  form.addEventListener('click', (e) => {
+    if (e.target.closest('.ge-del')) e.target.closest('.ge-row').remove();
+  });
+  $('ge-add').addEventListener('click', () => {
+    $('ge-rows').insertAdjacentHTML('beforeend', goalRow());
+    const rows = form.querySelectorAll('.ge-row');
+    syncProgress(rows[rows.length - 1]);
+    rows[rows.length - 1].querySelector('input').focus();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const missions = [...form.querySelectorAll('.ge-row')].map((row, i) => {
+      const get = (n) => row.querySelector(`[name=${n}]`).value;
+      const old = goals.missions[i];
+      const m = { label: get('label'), source: get('source'), target: Number(get('target')), unit: get('unit'), deadline: get('deadline') };
+      if (m.source === 'manual') m.value = get('value') === '' ? null : Number(get('value'));
+      if (old?.doneOn && old.label === m.label) m.doneOn = old.doneOn;
+      return m;
+    });
+    const why = form.querySelector('[name=why]').value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const msg = $('goals-msg');
+    msg.classList.remove('err');
+    msg.textContent = 'Saving…';
+    try {
+      goals = await post('private/goals', { why, missions });
+      closeEditor();
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.classList.add('err');
+    }
+  });
+}
+
+function closeEditor() {
+  editingGoals = false;
+  $('goals-edit').textContent = 'Edit goals';
+  const form = $('goal-editor');
+  if (form) form.outerHTML = '<div class="mbars" id="missions" role="list"></div>';
+  ctx.setGoals(goals);
+  const p = document.querySelector('.hello .purpose');
+  if (p && goals.why?.[0]) p.textContent = goals.why[0];
+}
+
+/* ---------------- Income log (private) ---------------- */
+function renderIncomeBox() {
+  const box = $('income-box');
+  if (!box) return;
+  const list = [...(incomeLog.entries || [])].sort((a, b) => b.date.localeCompare(a.date));
+  box.innerHTML = `
+    <form class="inc-form" id="inc-form" novalidate>
+      <label><span class="caption">Date</span><input name="date" type="date" value="${ymd(new Date())}" required></label>
+      <label><span class="caption">Amount (CZK)</span><input name="amount" type="number" min="1" step="any" placeholder="500" required></label>
+      <label class="inc-note"><span class="caption">What for · who paid (private)</span><input name="note" maxlength="200" placeholder="Landing page for a café"></label>
+      <button type="submit" class="btn">Add income</button>
+    </form>
+    <p class="caption" id="inc-msg" aria-live="polite"></p>
+    <table class="ptable inc-table">
+      <thead><tr><th>Date</th><th>What for</th><th class="r">Amount</th><th class="r"><span class="sr">Delete</span></th></tr></thead>
+      <tbody>${list.length ? list.map((e) => `<tr>
+        <td class="mono">${ctx.fmtDate(e.date, { day: 'numeric', month: 'short', year: 'numeric' })}</td>
+        <td>${ctx.esc(e.note) || '<span class="caption">—</span>'}</td>
+        <td class="r mono">${ctx.fmtMoney(e.amount)}</td>
+        <td class="r"><button type="button" class="mini" data-del="${ctx.esc(e.id)}" aria-label="Delete ${ctx.fmtMoney(e.amount)} from ${ctx.esc(e.date)}">Delete</button></td>
+      </tr>`).join('') : '<tr><td colspan="4" class="caption">No income logged yet.</td></tr>'}</tbody>
+    </table>`;
+
+  const msg = $('inc-msg');
+  $('inc-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    msg.classList.remove('err');
+    msg.textContent = 'Saving…';
+    try {
+      incomeLog = await post('private/income', { action: 'add', entry: { date: f.get('date'), amount: f.get('amount'), note: f.get('note') } });
+      ctx.setIncome(incomeLog);
+      renderIncomeBox();
+      $('inc-msg').textContent = 'Added.';
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.classList.add('err');
+    }
+  });
+  box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+    if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = 'Sure?'; return; } // two clicks, no dialog
+    try {
+      incomeLog = await post('private/income', { action: 'delete', id: b.dataset.del });
+      ctx.setIncome(incomeLog);
+      renderIncomeBox();
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.classList.add('err');
+    }
+  }));
+}
 
 export async function mountJarvis(c) {
   ctx = c;
@@ -46,6 +216,13 @@ export async function mountJarvis(c) {
   renderHeat();
   renderCheckin();
   setInterval(tickVerdict, 1000);
+
+  // Editing: goals (+1 / edit mode) and my income log, saved through serve.js.
+  goals = ctx.goals;
+  incomeLog = ctx.income || { currency: 'CZK', entries: [] };
+  ctx.enableEditing();
+  initGoalEditing();
+  renderIncomeBox();
 
   // Sidebar: JARVIS sections (in page order) + the parked AI chat.
   const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${d}</svg>`;

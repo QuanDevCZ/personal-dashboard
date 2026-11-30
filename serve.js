@@ -2,19 +2,35 @@
 //   /            → site/          (the same files GitHub Pages publishes)
 //   /private/*   → data/jarvis/   (PRIVATE: activity, check-ins, logo — never published)
 //   POST /private/checkin → appends one check-in to data/jarvis/checkins.json
+//   POST /private/step    → ticks a weekly plan step
+//   POST /private/income  → { action: 'add', entry } | { action: 'delete', id }  (data/jarvis/income.json)
+//   POST /private/goals   → { why, missions }  → site/data/goals.json (public on the next push)
 // Bound to 127.0.0.1 only, because it can write files.   Usage: node serve.js [port]
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { extname, join, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cleanCheckin, upsertCheckin, toggleStep } from './site/stats.js';
+import {
+  cleanCheckin, upsertCheckin, toggleStep, cleanIncome, incomeStats, validateGoals, applyIncomeMilestones,
+} from './site/stats.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = join(here, 'site');
 const PRIV = join(here, 'data', 'jarvis');
 const CHECKINS = join(PRIV, 'checkins.json');
 const PLANS = join(PRIV, 'plans.json');
+const INCOME = join(PRIV, 'income.json');
+const GOALS = join(SITE, 'data', 'goals.json');
+
+const readJSON = async (file, fallback) => (existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : fallback);
+const writeJSON = (file, data) => writeFile(file, JSON.stringify(data, null, 2) + '\n');
+
+/** Keep income goals' public doneOn in sync with the private income log. */
+async function syncIncomeMilestones(goals) {
+  const income = await readJSON(INCOME, { entries: [] });
+  return { ...goals, missions: applyIncomeMilestones(goals.missions, incomeStats(income.entries)) };
+}
 const port = +process.argv[2] || 4330;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -75,6 +91,43 @@ createServer(async (req, res) => {
       if (!next) { res.writeHead(404).end('No such step'); return; }
       await writeFile(PLANS, JSON.stringify(next, null, 2) + '\n');
       res.writeHead(200, { 'Content-Type': TYPES['.json'] }).end(JSON.stringify(next.weeks.find((w) => w.week === week)));
+    } catch (e) {
+      res.writeHead(400).end('Bad request');
+    }
+    return;
+  }
+
+  if (path === '/private/income') {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return; }
+    try {
+      const body = JSON.parse(await readBody(req, 2048));
+      const log = await readJSON(INCOME, { currency: 'CZK', entries: [] });
+      if (body.action === 'add') {
+        const entry = cleanIncome(body.entry);
+        if (!entry) { res.writeHead(400).end('Invalid entry: needs a date and an amount above 0.'); return; }
+        log.entries.push({ id: 'i' + Date.now().toString(36), ...entry });
+        log.entries.sort((a, b) => a.date.localeCompare(b.date));
+      } else if (body.action === 'delete' && typeof body.id === 'string') {
+        log.entries = log.entries.filter((e) => e.id !== body.id);
+      } else { res.writeHead(400).end('Unknown action'); return; }
+      await writeJSON(INCOME, log);
+      await writeJSON(GOALS, await syncIncomeMilestones(await readJSON(GOALS, {})));
+      res.writeHead(200, { 'Content-Type': TYPES['.json'] }).end(JSON.stringify(log));
+    } catch (e) {
+      res.writeHead(400).end('Bad request');
+    }
+    return;
+  }
+
+  if (path === '/private/goals') {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return; }
+    try {
+      const v = validateGoals(JSON.parse(await readBody(req, 16384)));
+      if (!v.ok) { res.writeHead(400).end(v.error); return; }
+      const current = await readJSON(GOALS, {});
+      const next = await syncIncomeMilestones({ ...current, why: v.why.length ? v.why : current.why, missions: v.missions });
+      await writeJSON(GOALS, next);
+      res.writeHead(200, { 'Content-Type': TYPES['.json'] }).end(JSON.stringify(next));
     } catch (e) {
       res.writeHead(400).end('Bad request');
     }

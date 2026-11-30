@@ -5,25 +5,25 @@
     "Work I would do even without the money.",
     "Success = waking up and choosing freely what I do."
   ],
-  "ledgerUrl": "https://quandevcz.github.io/resold-/ledger.json",
-  "currency": "EUR",
+  "currency": "CZK",
   "missions": [
     {
       "id": "01",
       "label": "First money",
-      "source": "ledger",
+      "source": "income",
       "target": 1,
-      "unit": "EUR",
-      "deadline": "2026-12-01"
+      "unit": "CZK",
+      "deadline": "2026-12-01",
+      "doneOn": "2026-11-28"
     },
     {
       "id": "02",
       "label": "3 testimonials",
       "source": "manual",
-      "value": 0,
       "target": 3,
       "unit": "testimonials",
-      "deadline": "2027-01-31"
+      "deadline": "2027-01-31",
+      "value": 0
     },
     {
       "id": "03",
@@ -37,14 +37,26 @@
       "id": "04",
       "label": "Honours, semester 1",
       "source": "manual",
-      "value": null,
       "target": 1,
       "unit": "flag",
-      "deadline": "2027-01-29"
+      "deadline": "2027-01-29",
+      "value": null
     }
   ],
   "habits": [
-    { "id": "posts", "label": "Post on X or Instagram", "target": 1, "per": "week", "source": "step" },
-    { "id": "build", "label": "Build days", "target": 4, "per": "week", "source": "activity" }
+    {
+      "id": "posts",
+      "label": "Post on X or Instagram",
+      "target": 1,
+      "per": "week",
+      "source": "step"
+    },
+    {
+      "id": "build",
+      "label": "Build days",
+      "target": 4,
+      "per": "week",
+      "source": "activity"
+    }
   ]
 }

@@ -1,16 +1,15 @@
 # Mission Control
 
-My personal dashboard. Goals are missions with a deadline and a live countdown. Money comes
-straight from my ticket ledger, and projects come from my project tracker. Every number on the
-page is real.
+My personal dashboard. Goals are missions with a deadline and a live countdown, and projects
+come from my project tracker. Every number on the page is real.
 
 **Live:** https://quandevcz.github.io/personal-dashboard/
 
 ## What it shows
 
 - **Next deadline**: the nearest unfinished mission, counting down to the second.
-- **Total profit**: a running total from my ticket-resale ledger (tickets + pulling), with a 30-day
-  delta and an area chart. You can hover any day to see its value.
+- **Key numbers**: missions complete, projects building, projects shipped, testimonials, days to
+  the next deadline.
 - **Missions**: each one with progress, status (Live / Complete / Overdue / Pending) and time left.
 - **Projects**: everything I'm building, with its ship status (repo · URL · README · post).
 - **Why**: the reason I'm doing all of this, pinned so I see it every time.
@@ -21,15 +20,15 @@ Plain HTML, CSS and JS. There's no build step and no dependencies.
 
 | File | Job |
 |---|---|
-| `site/stats.js` | Pure maths: profit, mission progress, countdowns, chart paths. Tested. |
+| `site/stats.js` | Pure maths: income, mission progress, goal validation, countdowns, chart paths. Tested. |
 | `site/main.js` | Fetches the data and renders the page. |
 | `site/data/goals.json` | My missions and my "why". I edit this by hand. |
 | `site/data/public.json` | Public project list, written by `export.js`. |
 | `site/data/history.json` | One snapshot per day, so progress shows over time. |
 | `export.js` | Turns my private project registry into `public.json`. It keeps a whitelist of fields only. |
 
-Money is fetched live in the browser from the ledger my ticket tracker already publishes, so the
-profit updates without a deploy here.
+My income is private: it lives only on my PC and never reaches this public page. Goals are
+edited in the local mode and go public on the next push.
 
 ## Run it
 
@@ -48,6 +47,10 @@ Served by `serve.js` on my PC, the page also loads `private/` (from the gitignor
 and switches to a private mode:
 - **This week**: build days, active hours, commits, and a main-goals vs side-projects focus split.
 - **Activity**: an 8-week heatmap. Hovering a day shows the projects worked on that day.
+- **Income**: my own earnings from building software, in CZK, added and deleted on the page
+  (`data/jarvis/income.json`). It never leaves the PC.
+- **Goal editing**: "Edit goals" (name, target, deadline, progress, why) and +1 / −1 on manual goals.
+  This writes `site/data/goals.json`, which goes public on the next push.
 - **Sunday check-in**: one win, what went wrong, and energy from 1 to 5, saved locally.
 - **Bento board**: drag a card by its top handle (or long-press it) to reorder, drag the
   bottom-right corner to resize. Keyboard: focus the handle, use the arrows to move and

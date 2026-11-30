@@ -1,14 +1,15 @@
 // Mission Control — browser code. All maths lives in stats.js (tested).
 import {
-  profit, windowSeries, periodDelta, shippedCount, missionProgress, nextMission,
-  tminus, niceTicks, linePath, endOfDay,
+  incomeStats, windowSeries, periodDelta, shippedCount, missionProgress, nextMission,
+  tminus, niceTicks, linePath,
 } from './stats.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DAY = 864e5;
 
-const state = { goals: null, pub: null, history: [], money: null, ledgerOk: null, range: 'all' };
+// income = incomeStats() of my own private log; null on the public page.
+const state = { goals: null, pub: null, history: [], income: null, editable: false, range: 'all' };
 
 const getJSON = async (url) => {
   const r = await fetch(url, { cache: 'no-cache' });
@@ -16,49 +17,48 @@ const getJSON = async (url) => {
   return r.json();
 };
 
-let fmtMoney = (v) => '€' + Math.round(v).toLocaleString('en-US');
+const czk = new Intl.NumberFormat('cs-CZ', { style: 'currency', currency: 'CZK', maximumFractionDigits: 0 });
+const fmtMoney = (v) => czk.format(Math.round(v));
 const fmtDate = (s, opt = { day: 'numeric', month: 'short' }) =>
   new Date(s + 'T12:00:00').toLocaleDateString('en-GB', opt);
 
 /* ---------------- boot ---------------- */
 async function boot() {
-  const [goals, pub, history, activity] = await Promise.all([
+  const [goals, pub, history, activity, income] = await Promise.all([
     getJSON('data/goals.json'),
     getJSON('data/public.json').catch(() => ({ projects: [] })),
     getJSON('data/history.json').catch(() => []),
     // Private data exists only when served by serve.js on this PC — never on GitHub Pages.
     getJSON('private/activity.json').catch(() => null),
+    getJSON('private/income.json').catch(() => null),
   ]);
-  Object.assign(state, { goals, pub, history });
+  Object.assign(state, { goals, pub, history, income: income ? incomeStats(income.entries) : null });
   if (activity) {
     try {
       const { mountJarvis } = await import('./jarvis.js');
-      await mountJarvis({ activity, goals, history, operator: goals.operator, fmtDate, esc, getJSON });
+      await mountJarvis({
+        activity, goals, history, income, operator: goals.operator, fmtDate, fmtMoney, esc, getJSON,
+        // JARVIS edits goals and income through serve.js, then asks the page to redraw.
+        setGoals: (g) => { state.goals = g; renderWhy(); renderStatic(); tick(); },
+        setIncome: (log) => { state.income = incomeStats(log.entries); renderStatic(); renderMoney(); tick(); },
+        enableEditing: () => { state.editable = true; },
+      });
     } catch (e) {
       console.error('[jarvis] failed to mount', e);
     }
   }
-  const cur = goals.currency || 'EUR';
-  const nf = new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0 });
-  fmtMoney = (v) => nf.format(Math.round(v));
 
   $('op').textContent = goals.operator || 'Operator';
-  $('why').innerHTML = (goals.why || []).map((l) => `<span>${esc(l)}</span>`).join('');
+  renderWhy();
   renderProjects();
-  renderStatic();
-  tick();
-  setInterval(tick, 1000);
-
-  try {
-    state.money = profit(await getJSON(goals.ledgerUrl));
-    state.ledgerOk = true;
-  } catch (e) {
-    console.warn('[mission-control] ledger offline', e);
-    state.ledgerOk = false;
-  }
   renderStatic();
   renderMoney();
   tick();
+  setInterval(tick, 1000);
+}
+
+function renderWhy() {
+  $('why').innerHTML = (state.goals.why || []).map((l) => `<span>${esc(l)}</span>`).join('');
 }
 
 /**
@@ -78,17 +78,35 @@ function setBadge(id, dir, text) {
 /* ---------------- missions + hero (static parts) ---------------- */
 function results(now = Date.now()) {
   const shipped = state.pub ? shippedCount(state.pub.projects) : null;
-  return state.goals.missions.map((m) => missionProgress(m, { money: state.money, shipped, now }));
+  return state.goals.missions.map((m) => missionProgress(m, { income: state.income, shipped, now }));
 }
 
 const STATUS = { done: 'Complete', live: 'Live', late: 'Overdue', pending: 'Pending' };
 
 function valueText(m, r) {
-  if (m.unit === 'flag') return r.value == null ? 'Awaiting grades' : r.value >= 1 ? 'Achieved' : 'Missed';
-  if (r.value == null) return m.source === 'ledger' ? 'Ledger offline' : 'No data';
-  if (r.status === 'done') return m.unit === 'EUR' ? `${fmtMoney(r.target)} reached` : `${r.target} ${m.unit} reached`;
-  if (m.unit === 'EUR') return `${fmtMoney(r.value)} / ${fmtMoney(r.target)}`;
+  if (m.unit === 'flag') return r.value == null ? 'Not decided yet' : r.value >= 1 ? 'Achieved' : 'Missed';
+  if (r.value == null) return m.source === 'income' ? 'Private' : 'No data';
+  if (m.source === 'income' && !state.income) return 'Reached'; // public page: amount stays private
+  if (r.status === 'done') return m.source === 'income' ? `${fmtMoney(r.value)} earned` : `${r.target} ${m.unit} reached`;
+  if (m.source === 'income') return `${fmtMoney(r.value)} / ${fmtMoney(r.target)}`;
   return `${r.value} / ${r.target} ${m.unit}`;
+}
+
+/** Quick progress controls for manual goals (JARVIS only). */
+function quickControls(m, r) {
+  if (!state.editable || m.source !== 'manual') return '';
+  if (m.unit === 'flag') {
+    return `<div class="mb-ctrl"><button type="button" class="mini" data-goal="${esc(m.id)}" data-set="${r.value >= 1 ? '' : 1}">${r.value >= 1 ? 'Undo' : 'Mark achieved'}</button></div>`;
+  }
+  return `<div class="mb-ctrl"><button type="button" class="mini" data-goal="${esc(m.id)}" data-inc="-1" aria-label="Minus one for ${esc(m.label)}" ${(r.value || 0) <= 0 ? 'disabled' : ''}>−</button><button type="button" class="mini" data-goal="${esc(m.id)}" data-inc="1" aria-label="Plus one for ${esc(m.label)}">+1</button></div>`;
+}
+
+/** One KPI card slot (0-4): label, big number, optional badge, caption. */
+function setKpi(i, { label, num, badge, caption }) {
+  $(`kl${i}`).textContent = label;
+  $(`kn${i}`).innerHTML = num;
+  $(`kc${i}`).textContent = caption || ' ';
+  if (badge) setBadge(`kb${i}`, badge.dir, badge.text); else $(`kb${i}`).hidden = true;
 }
 
 const BADGE = { done: 'good', live: 'accent', late: 'down', pending: 'muted' };
@@ -117,6 +135,7 @@ function renderStatic() {
       <div class="mb-name"><span class="mb-id">${esc(m.id)}</span>${esc(m.label)}</div>
       <div class="caption">${esc(valueText(m, r))}</div>
       <div class="caption mb-due">${esc(sub)} <span class="mono t" data-t="${i}" data-short="1"></span></div>
+      ${quickControls(m, r)}
     </div>`;
   }).join('');
 
@@ -143,26 +162,54 @@ function renderStatic() {
     $('hero-bar').hidden = true;
   }
 
-  // feed pill
-  const feed = $('feed');
-  const ok = state.ledgerOk;
-  feed.innerHTML = `<span class="dot ${ok === true ? 'on' : ok === false ? 'off' : ''}"></span><span>${ok === true ? 'Ledger live' : ok === false ? 'Ledger offline' : 'Connecting…'}</span>`;
+  // Mode pill: private JARVIS on this PC, or the public page.
+  $('feed').innerHTML = state.income
+    ? '<span class="dot on"></span><span>Private · this PC</span>'
+    : '<span class="dot"></span><span>Public view</span>';
 
-  // KPI: shipped (no ledger needed)
+  // KPI row. Slots 2-4 are the same everywhere; 0-1 show my income only in private mode.
   const ps = state.pub?.projects || [];
   const shipped = shippedCount(ps);
-  const shipGoal = g.missions.find((m) => m.source === 'projects');
-  $('k-ship').innerHTML = shipGoal ? `${shipped}<small>/${shipGoal.target}</small>` : String(shipped);
   const building = ps.filter((p) => p.status === 'building').length;
+  const shipGoal = g.missions.find((m) => m.source === 'projects');
   const h = state.history;
-  let since = `${building} in progress`;
+  let shipBadge = null;
+  let shipCap = `${building} in progress`;
   if (h.length > 1) {
     const ref = [...h].reverse().find((s) => Date.parse(s.date) <= Date.now() - 7 * DAY) || h[0];
     const d = shipped - ref.shipped;
-    setBadge('k-ship-b', d === 0 ? null : d, d === 0 ? '±0' : `${d > 0 ? '+' : ''}${d}`);
-    since = `Since ${fmtDate(ref.date)} · ${building} building`;
+    shipBadge = { dir: d === 0 ? null : d, text: d === 0 ? '±0' : `${d > 0 ? '+' : ''}${d}` };
+    shipCap = `Since ${fmtDate(ref.date)} · ${building} building`;
   }
-  $('k-ship-c').textContent = since;
+  if (state.income) {
+    const inc = state.income;
+    const d = periodDelta(inc.series, 30);
+    setKpi(0, {
+      label: 'Earned', num: fmtMoney(inc.total),
+      caption: inc.firstDate ? `Since ${fmtDate(inc.firstDate)} · ${inc.count} payment${inc.count === 1 ? '' : 's'}` : 'No income logged yet',
+    });
+    setKpi(1, {
+      label: 'This month', num: fmtMoney(inc.thisMonth),
+      badge: d.pct == null ? null : { dir: d.pct, text: `${Math.round(d.pct * 100)}%` },
+      caption: d.pct == null ? `${fmtMoney(d.cur)} in the last 30 days` : `Last 30 days vs the 30 before`,
+    });
+  } else {
+    setKpi(0, { label: 'Missions complete', num: `${done}<small>/${rs.length}</small>`, caption: `${live} still open` });
+    setKpi(1, { label: 'Projects building', num: String(building), caption: `${ps.length} live projects` });
+  }
+  setKpi(2, { label: 'Shipped 4/4', num: shipGoal ? `${shipped}<small>/${shipGoal.target}</small>` : String(shipped), badge: shipBadge, caption: shipCap });
+  const testi = g.missions.find((m) => /testimonial/i.test(m.unit || '') || /testimonial/i.test(m.label));
+  if (testi) {
+    const tr = rs[g.missions.indexOf(testi)];
+    setKpi(3, { label: 'Testimonials', num: `${tr.value ?? 0}<small>/${testi.target}</small>`, caption: `Goal by ${fmtDate(testi.deadline)}` });
+  } else {
+    setKpi(3, { label: 'Goals open', num: String(live), caption: 'Across all missions' });
+  }
+  const nxt = nextMission(g.missions, rs);
+  setKpi(4, nxt
+    ? { label: 'Next deadline', num: `${Math.max(0, Math.floor(nxt.r.msLeft / DAY))}<small> days</small>`, caption: nxt.m.label }
+    : { label: 'Next deadline', num: '—', caption: 'Set a new goal' });
+
   $('foot-upd').textContent = state.pub?.updated ? `Projects exported ${fmtDate(state.pub.updated, { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
 }
 
@@ -184,55 +231,37 @@ function tick() {
   }
   document.querySelectorAll('[data-t]').forEach((el) => {
     const r = rs[+el.dataset.t];
-    el.textContent = r.status === 'done' ? '' : el.dataset.short ? `· ${r.msLeft < 0 ? 'overdue' : Math.ceil(r.msLeft / DAY) + 'd left'}` : tminus(r.msLeft);
+    el.textContent = r.status === 'done' ? '' : el.dataset.short ? `· ${r.msLeft < 0 ? 'overdue' : Math.floor(r.msLeft / DAY) + 'd left'}` : tminus(r.msLeft);
   });
 }
 
 /* ---------------- money ---------------- */
+/** Income card (JARVIS only — on the public page the card and its nav link are hidden). */
 function renderMoney() {
-  const m = state.money;
+  const card = $('card-money');
+  const m = state.income;
   if (!m) {
-    $('m-total').textContent = '—';
-    $('m-delta').textContent = 'Ledger offline — money will show when it loads.';
-    $('chart').innerHTML = '<div class="offline">Ledger offline</div>';
+    card.hidden = true;
+    document.querySelector('#side-nav [data-nav="card-money"]')?.setAttribute('hidden', '');
     return;
   }
+  card.hidden = false;
   const d = periodDelta(m.series, 30);
-  const pctTxt = d.pct == null ? null : `${d.pct >= 0 ? '+' : ''}${Math.round(d.pct * 100)}%`;
-  const growth = m.total - d.cur ? d.cur / Math.abs(m.total - d.cur) : null; // total now vs 30 days ago
+  const growth = m.total - d.cur > 0 ? d.cur / (m.total - d.cur) : null; // total now vs 30 days ago
 
   // Chart header (reference: title + sentence left, big number + badge right)
   $('m-total').textContent = fmtMoney(m.total);
-  setBadge('m-badge', growth, growth == null ? '' : `${growth >= 0 ? '+' : ''}${Math.round(growth * 100)}%`);
-  $('m-delta').textContent = `${d.cur >= 0 ? 'Up' : 'Down'} ${fmtMoney(Math.abs(d.cur))} in the last 30 days` +
-    (pctTxt ? `, ${pctTxt} vs the 30 days before.` : '.');
-
-  // KPI row
-  $('k-total').textContent = fmtMoney(m.total);
-  setBadge('k-total-b', growth, growth == null ? '' : `${growth >= 0 ? '+' : ''}${Math.round(growth * 100)}%`);
-  if (m.firstDate) {
-    const days = Math.floor((Date.now() - endOfDay(m.firstDate)) / DAY) + 1;
-    $('k-total-c').textContent = `Since ${fmtDate(m.firstDate, { day: 'numeric', month: 'short' })} · ${days} days`;
-  }
-  $('k-30').textContent = `${d.cur >= 0 ? '+' : '−'}${fmtMoney(Math.abs(d.cur))}`;
-  setBadge('k-30-b', d.pct, pctTxt || '');
-  $('k-30-c').textContent = d.pct == null ? 'No earlier month to compare' : `${d.pct >= 0 ? 'Up' : 'Down'} ${Math.abs(Math.round(d.pct * 100))}% vs the 30 before`;
-  $('k-tix').textContent = fmtMoney(m.tickets);
-  $('k-pull').textContent = fmtMoney(m.pulls);
-  setBadge('k-tix-b', null, `${Math.round((m.tickets / (m.total || 1)) * 100)}%`);
-  setBadge('k-pull-b', null, `${Math.round((m.pulls / (m.total || 1)) * 100)}%`);
-  $('k-tix-c').textContent = 'Share of total profit';
-  $('k-pull-c').textContent = 'Share of total profit';
-
-  $('m-table').innerHTML = '<thead><tr><th>Date</th><th>Profit that day</th><th>Running total</th></tr></thead><tbody>' +
-    [...m.series].reverse().map((r) => `<tr><td>${fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}</td><td>${fmtMoney(r.value)}</td><td>${fmtMoney(r.total)}</td></tr>`).join('') +
-    '</tbody>';
+  setBadge('m-badge', growth, growth == null ? '' : `${Math.round(growth * 100)}%`);
+  $('m-delta').textContent = m.count
+    ? `${fmtMoney(d.cur)} earned in the last 30 days · ${m.count} payment${m.count === 1 ? '' : 's'} logged.`
+    : 'No income logged yet. Add your first payment below.';
+  if (!m.series.length) $('chart').innerHTML = '<div class="offline">Nothing to chart yet</div>';
   renderChart();
 }
 
 function renderChart() {
   const el = $('chart');
-  const m = state.money;
+  const m = state.income;
   if (!m || !m.series.length) return;
   const days = state.range === 'all' ? Infinity : +state.range;
   const s = windowSeries(m.series, days);
