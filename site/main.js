@@ -61,6 +61,20 @@ async function boot() {
   tick();
 }
 
+/**
+ * Pill badge like the reference: green when up, red when down, grey when there's no direction
+ * (dir = null). Arrow + text, so it never relies on colour alone.
+ */
+function setBadge(id, dir, text) {
+  const el = $(id);
+  if (!el) return;
+  if (!text) { el.hidden = true; return; }
+  el.hidden = false;
+  if (dir == null) { el.className = 'badge muted'; el.textContent = text; return; }
+  el.className = `badge ${dir >= 0 ? 'good' : 'down'}`;
+  el.textContent = `${dir >= 0 ? '↑' : '↓'} ${text.replace(/^[+−-]/, '')}`;
+}
+
 /* ---------------- missions + hero (static parts) ---------------- */
 function results(now = Date.now()) {
   const shipped = state.pub ? shippedCount(state.pub.projects) : null;
@@ -77,11 +91,8 @@ function valueText(m, r) {
   return `${r.value} / ${r.target} ${m.unit}`;
 }
 
-function bar(r, cls = '') {
-  const pct = Math.round(r.pct * 100);
-  const kind = r.status === 'done' ? ' done' : r.value == null ? ' empty' : '';
-  return `<div class="bar ${cls}${kind}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`;
-}
+const BADGE = { done: 'good', live: 'accent', late: 'down', pending: 'muted' };
+const BARS = 10; // thin bars per mission column (the reference's "conversion" chart)
 
 function renderStatic() {
   const g = state.goals;
@@ -90,17 +101,23 @@ function renderStatic() {
   const done = rs.filter((r) => r.status === 'done').length;
   $('m-count').textContent = `${done} of ${rs.length} complete`;
 
+  $('missions').style.setProperty('--n', g.missions.length);
   $('missions').innerHTML = g.missions.map((m, i) => {
     const r = rs[i];
+    const pct = Math.round(r.pct * 100);
+    const filled = r.value == null ? 0 : Math.max(r.pct > 0 ? 1 : 0, Math.round(r.pct * BARS));
     const sub = r.status === 'done'
-      ? `Completed${r.doneOn ? ' ' + fmtDate(r.doneOn, { day: 'numeric', month: 'short', year: 'numeric' }) : ''}`
-      : `Due ${fmtDate(m.deadline, { day: 'numeric', month: 'short', year: 'numeric' })}`;
-    return `<li class="mission is-${r.status}">
-      <span class="no">${esc(m.id)}</span>
-      <div><div class="name">${esc(m.label)}</div><div class="sub">${esc(sub)}</div></div>
-      <div class="prog">${bar(r, 'slim')}<span class="val">${esc(valueText(m, r))}</span></div>
-      <div class="right"><span class="pill st st-${r.status}">${STATUS[r.status]}</span><span class="t" data-t="${i}"></span></div>
-    </li>`;
+      ? `Done${r.doneOn ? ' ' + fmtDate(r.doneOn, { day: 'numeric', month: 'short' }) : ''}`
+      : `Due ${fmtDate(m.deadline, { day: 'numeric', month: 'short' })}`;
+    // Bars step down in height like a funnel; the filled ones carry the colour.
+    const bars = Array.from({ length: BARS }, (_, b) => `<i class="${b < filled ? 'on' : ''}" style="height:${100 - b * 5}%"></i>`).join('');
+    return `<div class="mb is-${r.status}" role="listitem" aria-label="${esc(m.label)}: ${r.value == null ? 'no data' : pct + ' percent'}, ${STATUS[r.status]}">
+      <div class="mb-top"><span class="num">${r.value == null ? '—' : pct + '%'}</span><span class="badge ${BADGE[r.status]}">${STATUS[r.status]}</span></div>
+      <div class="mb-bars" aria-hidden="true">${bars}</div>
+      <div class="mb-name"><span class="mb-id">${esc(m.id)}</span>${esc(m.label)}</div>
+      <div class="caption">${esc(valueText(m, r))}</div>
+      <div class="caption mb-due">${esc(sub)} <span class="mono t" data-t="${i}" data-short="1"></span></div>
+    </div>`;
   }).join('');
 
   const now = new Date();
@@ -131,17 +148,19 @@ function renderStatic() {
   const ok = state.ledgerOk;
   feed.innerHTML = `<span class="dot ${ok === true ? 'on' : ok === false ? 'off' : ''}"></span><span>${ok === true ? 'Ledger live' : ok === false ? 'Ledger offline' : 'Connecting…'}</span>`;
 
-  // tiles that don't need the ledger
+  // KPI: shipped (no ledger needed)
   const ps = state.pub?.projects || [];
   const shipped = shippedCount(ps);
-  $('k-ship').textContent = shipped;
+  const shipGoal = g.missions.find((m) => m.source === 'projects');
+  $('k-ship').innerHTML = shipGoal ? `${shipped}<small>/${shipGoal.target}</small>` : String(shipped);
   const building = ps.filter((p) => p.status === 'building').length;
   const h = state.history;
   let since = `${building} in progress`;
   if (h.length > 1) {
     const ref = [...h].reverse().find((s) => Date.parse(s.date) <= Date.now() - 7 * DAY) || h[0];
     const d = shipped - ref.shipped;
-    since = `${d > 0 ? '+' + d : d === 0 ? '±0' : d} since ${fmtDate(ref.date)} · ${building} building`;
+    setBadge('k-ship-b', d === 0 ? null : d, d === 0 ? '±0' : `${d > 0 ? '+' : ''}${d}`);
+    since = `Since ${fmtDate(ref.date)} · ${building} building`;
   }
   $('k-ship-c').textContent = since;
   $('foot-upd').textContent = state.pub?.updated ? `Projects exported ${fmtDate(state.pub.updated, { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
@@ -165,7 +184,7 @@ function tick() {
   }
   document.querySelectorAll('[data-t]').forEach((el) => {
     const r = rs[+el.dataset.t];
-    el.textContent = r.status === 'done' ? '' : tminus(r.msLeft);
+    el.textContent = r.status === 'done' ? '' : el.dataset.short ? `· ${r.msLeft < 0 ? 'overdue' : Math.ceil(r.msLeft / DAY) + 'd left'}` : tminus(r.msLeft);
   });
 }
 
@@ -178,22 +197,32 @@ function renderMoney() {
     $('chart').innerHTML = '<div class="offline">Ledger offline</div>';
     return;
   }
-  $('m-total').textContent = fmtMoney(m.total);
   const d = periodDelta(m.series, 30);
-  const cls = d.cur >= 0 ? 'up' : 'down';
-  const arrow = d.cur >= 0 ? '↗' : '↘';
-  $('m-delta').innerHTML = `<b class="${cls}">${arrow} ${d.cur >= 0 ? '+' : '−'}${fmtMoney(Math.abs(d.cur))}</b> last 30 days` +
-    (d.pct != null ? ` · <span class="${d.pct >= 0 ? 'up' : 'down'}">${d.pct >= 0 ? '+' : ''}${Math.round(d.pct * 100)}%</span> vs the 30 before` : '');
+  const pctTxt = d.pct == null ? null : `${d.pct >= 0 ? '+' : ''}${Math.round(d.pct * 100)}%`;
+  const growth = m.total - d.cur ? d.cur / Math.abs(m.total - d.cur) : null; // total now vs 30 days ago
 
-  $('k-tix').textContent = fmtMoney(m.tickets);
-  $('k-pull').textContent = fmtMoney(m.pulls);
-  $('k-tix-c').textContent = `${Math.round((m.tickets / (m.total || 1)) * 100)}% of profit`;
-  $('k-pull-c').textContent = `${Math.round((m.pulls / (m.total || 1)) * 100)}% of profit`;
+  // Chart header (reference: title + sentence left, big number + badge right)
+  $('m-total').textContent = fmtMoney(m.total);
+  setBadge('m-badge', growth, growth == null ? '' : `${growth >= 0 ? '+' : ''}${Math.round(growth * 100)}%`);
+  $('m-delta').textContent = `${d.cur >= 0 ? 'Up' : 'Down'} ${fmtMoney(Math.abs(d.cur))} in the last 30 days` +
+    (pctTxt ? `, ${pctTxt} vs the 30 days before.` : '.');
+
+  // KPI row
+  $('k-total').textContent = fmtMoney(m.total);
+  setBadge('k-total-b', growth, growth == null ? '' : `${growth >= 0 ? '+' : ''}${Math.round(growth * 100)}%`);
   if (m.firstDate) {
     const days = Math.floor((Date.now() - endOfDay(m.firstDate)) / DAY) + 1;
-    $('k-since').textContent = `${days} days`;
-    $('k-since-c').textContent = `First profit ${fmtDate(m.firstDate, { day: 'numeric', month: 'short', year: 'numeric' })}`;
+    $('k-total-c').textContent = `Since ${fmtDate(m.firstDate, { day: 'numeric', month: 'short' })} · ${days} days`;
   }
+  $('k-30').textContent = `${d.cur >= 0 ? '+' : '−'}${fmtMoney(Math.abs(d.cur))}`;
+  setBadge('k-30-b', d.pct, pctTxt || '');
+  $('k-30-c').textContent = d.pct == null ? 'No earlier month to compare' : `${d.pct >= 0 ? 'Up' : 'Down'} ${Math.abs(Math.round(d.pct * 100))}% vs the 30 before`;
+  $('k-tix').textContent = fmtMoney(m.tickets);
+  $('k-pull').textContent = fmtMoney(m.pulls);
+  setBadge('k-tix-b', null, `${Math.round((m.tickets / (m.total || 1)) * 100)}%`);
+  setBadge('k-pull-b', null, `${Math.round((m.pulls / (m.total || 1)) * 100)}%`);
+  $('k-tix-c').textContent = 'Share of total profit';
+  $('k-pull-c').textContent = 'Share of total profit';
 
   $('m-table').innerHTML = '<thead><tr><th>Date</th><th>Profit that day</th><th>Running total</th></tr></thead><tbody>' +
     [...m.series].reverse().map((r) => `<tr><td>${fmtDate(r.date, { day: 'numeric', month: 'short', year: 'numeric' })}</td><td>${fmtMoney(r.value)}</td><td>${fmtMoney(r.total)}</td></tr>`).join('') +
@@ -271,24 +300,73 @@ new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(renderChart, 80); }
 /* ---------------- projects ---------------- */
 const ORDER = ['building', 'finished-upgradeable', 'finished', 'paused', 'idea'];
 const PST = {
-  building: ['st-live', 'Building'], 'finished-upgradeable': ['st-done', 'Finished'], finished: ['st-done', 'Shipped'],
-  paused: ['st-pending', 'Paused'], idea: ['st-pending', 'Idea'],
+  building: ['accent', 'Building'], 'finished-upgradeable': ['good', 'Finished'], finished: ['good', 'Shipped'],
+  paused: ['muted', 'Paused'], idea: ['muted', 'Idea'],
 };
+/** Projects as a table, like the reference's "Sales by region". */
 function renderProjects() {
   const ps = [...(state.pub?.projects || [])].sort((a, b) =>
     ORDER.indexOf(a.status) - ORDER.indexOf(b.status) || String(b.lastActivity).localeCompare(String(a.lastActivity)));
   $('p-meta').textContent = `${ps.length} live · ${shippedCount(ps)} shipped 4/4`;
-  $('projects').innerHTML = ps.map((p) => {
-    const n = +(/^(\d)\/4/.exec(p.ship || '')?.[1] ?? 0);
-    const [cls, lab] = PST[p.status] || ['st-pending', p.status];
-    const pips = ['Repo', 'URL', 'README', 'Post'].map((t, i) => `<i class="${i < n ? 'on' : ''}" title="${t}"></i>`).join('');
-    return `<article class="proj">
-      <div class="row"><span class="pn">${esc(p.name.replace(/\s*\(web\)$/, ''))}</span><span class="pill st ${cls}">${lab}</span></div>
-      <div class="row"><span class="pips ${n === 4 ? 'full' : ''}" aria-label="${n} of 4 shipped">${pips}</span><span class="meta">${p.ship ? esc(p.ship.split(' ')[0]) : 'not shipping'}</span></div>
-      <div class="meta">Last activity ${p.lastActivity ? fmtDate(p.lastActivity, { day: 'numeric', month: 'short' }) : '—'}</div>
-    </article>`;
-  }).join('');
+  $('projects').innerHTML = `<thead><tr><th>Project</th><th>Status</th><th>Shipped</th><th class="r">Last activity</th></tr></thead><tbody>` +
+    ps.map((p) => {
+      const n = +(/^(\d)\/4/.exec(p.ship || '')?.[1] ?? 0);
+      const [cls, lab] = PST[p.status] || ['muted', p.status];
+      const pips = ['Repo', 'URL', 'README', 'Post'].map((t, i) => `<i class="${i < n ? 'on' : ''}" title="${t}"></i>`).join('');
+      return `<tr>
+        <td class="pn">${esc(p.name.replace(/\s*\(web\)$/, ''))}</td>
+        <td><span class="badge ${cls}">${lab}</span></td>
+        <td><span class="pips ${n === 4 ? 'full' : ''}" aria-label="${n} of 4 shipped">${pips}</span><span class="mono pip-n">${p.ship ? esc(p.ship.split(' ')[0]) : '—'}</span></td>
+        <td class="r mono">${p.lastActivity ? fmtDate(p.lastActivity, { day: 'numeric', month: 'short' }) : '—'}</td>
+      </tr>`;
+    }).join('') + '</tbody>';
 }
+
+/* ---------------- sidebar ---------------- */
+const SIDE_KEY = 'mc-side-collapsed';
+function initSidebar() {
+  const app = $('app');
+  const btn = $('side-toggle');
+  const setCollapsed = (on) => {
+    app.classList.toggle('side-collapsed', on);
+    btn.setAttribute('aria-expanded', String(!on));
+    btn.setAttribute('aria-label', on ? 'Expand sidebar' : 'Collapse sidebar');
+  };
+  try { setCollapsed(localStorage.getItem(SIDE_KEY) === '1'); } catch { /* storage blocked */ }
+  btn.addEventListener('click', () => {
+    const on = !app.classList.contains('side-collapsed');
+    setCollapsed(on);
+    try { localStorage.setItem(SIDE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+  });
+  // Smooth jump to a card; the address bar doesn't change.
+  $('side-nav').addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-nav]');
+    if (!a || a.classList.contains('soon')) { if (a) e.preventDefault(); return; }
+    const target = a.dataset.nav === 'top' ? $('top') : $(a.dataset.nav);
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    setActive(a.dataset.nav);
+  });
+  // Highlight the section in view.
+  const setActive = (id) => document.querySelectorAll('#side-nav a[data-nav]').forEach((x) => x.classList.toggle('active', x.dataset.nav === id));
+  const watch = () => {
+    const links = [...document.querySelectorAll('#side-nav a[data-nav]:not(.soon)')];
+    if (window.scrollY < 80) return setActive('top');
+    let best = null;
+    for (const l of links) {
+      const el = l.dataset.nav === 'top' ? null : $(l.dataset.nav);
+      if (!el || el.offsetParent === null) continue;
+      const r = el.getBoundingClientRect();
+      if (r.top < innerHeight * 0.4 && (!best || r.top > best.top)) best = { id: l.dataset.nav, top: r.top };
+    }
+    setActive(best ? best.id : 'top');
+  };
+  let tk = 0;
+  addEventListener('scroll', () => { cancelAnimationFrame(tk); tk = requestAnimationFrame(watch); }, { passive: true });
+  watch();
+}
+initSidebar();
 
 boot().catch((e) => {
   console.error('[mission-control]', e);

@@ -49,6 +49,9 @@ and switches to a private mode:
 - **This week**: build days, active hours, commits, and a main-goals vs side-projects focus split.
 - **Activity**: an 8-week heatmap. Hovering a day shows the projects worked on that day.
 - **Sunday check-in**: one win, what went wrong, and energy from 1 to 5, saved locally.
+- **Bento board**: drag a card by its top handle (or long-press it) to reorder, drag the
+  bottom-right corner to resize. Keyboard: focus the handle, use the arrows to move and
+  Shift + left/right to resize. The layout is saved per browser; "Reset layout" is in the footer.
 
 `collect.js` keeps its own history, because Claude Code deletes session logs after about 30 days.
 Which projects count as "main" is set in `data/jarvis/config.json`. GitHub Pages has no

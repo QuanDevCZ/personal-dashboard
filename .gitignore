@@ -2,6 +2,7 @@
 /data/
 /dashboard/
 /plan.txt
+/memory.md
 
 node_modules/
 .claude/

@@ -239,6 +239,7 @@ export function weekSummary(activity, today = new Date()) {
     const top = Object.entries(per).sort((a, b) => b[1] - a[1])[0];
     return {
       buildDays: days.filter(isBuildDay).length,
+      per, // minutes per project id
       minutes: main + side,
       main,
       side,

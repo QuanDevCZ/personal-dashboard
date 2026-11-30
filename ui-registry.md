@@ -149,3 +149,64 @@ Never hardcode the accent color: the chart gradient uses `style="stop-color:var(
 - Custom 20px checkbox, radius 6px: `--tx-3` border, checked fill `--accent` with a dark tick.
 - Done: text `--tx-3` with a line-through, plus "· done Tue" as a caption.
 - Steps are grouped under an `.eyebrow` with the goal label ("02 · 3 TESTIMONIALS").
+
+### Bento board (JARVIS) — added 2026-11-30
+Ported from Kokonut UI's bento-grid (React) to plain JS: `site/bento.js` + `site/bento-core.js`.
+- Cells sit on the 12-column `.grid`. Width comes from `--span` (4–12; full width under 980px),
+  and position from CSS `order`. Never use `.c5`/`.c7` on a bento cell.
+- **Grip:** a top-centre bar, 28×4px, `--tx-3`, turning `--accent` on hover. It's visible on cell
+  hover/focus, and always at 70% on touch.
+- **Resize:** a bottom-right corner glyph 10px, `--tx-3`, turning `--accent` on hover. Hidden under 980px.
+- **Lifted:** `scale(1.025)`, tilt up to 7° from pointer velocity, a double `drop-shadow` and z-index 30.
+- **Springs** (Kokonut tuning): move k=420 ζ=0.76, lift k=520 ζ=0.82, tilt k=260 ζ=0.6.
+- A new card must be added to the `order` list in `jarvis.js` with a default span and a label.
+
+## Redesign: "Skymetrics" reference layout — 2026-11-30 (supersedes the type/size rows above)
+
+The layout and design language come from a reference dashboard by the studio Zajno. The colors are
+ours: dark, with orange on the public page and cyan in JARVIS. Don't use the reference's
+brand, name or data.
+
+| Property | Value |
+|---|---|
+| Fonts | UI `--font` Inter 300–600 · numbers `--mono` JetBrains Mono 400–600 (`.num`, `.mono`) |
+| Base size | body 13px; card titles `.label` 13px/500 `--tx-2`, **no icons** in card titles |
+| Radius | frame 24 · card 16 · tile 10 · badge 6 · pill 999 |
+| Spacing | `--pad` 18px, `--gap` 12px (16/10 on phones) |
+| Canvas | `--canvas #070708` behind the `.app` frame (`--bg`, hairline border) |
+
+### App frame + sidebar (`.app`, `.side`)
+- The grid is `--side-w` 224px + main; collapsed (`.side-collapsed`) it's 64px with icons only,
+  and the state is saved in localStorage `mc-side-collapsed`.
+- `.side` is a sticky card. Its parts are: brand row + collapse button, `.side-nav` links (17px icon + 13px label,
+  8px radius), and `.side-bottom` pinned to the bottom behind a hairline.
+- The active link gets `--card-2` + an inset hairline, with its icon in `--accent`. "soon" items are muted with
+  an uppercase 10px tag.
+- At ≤980px the sidebar becomes a sticky top bar with a horizontal row of links. At ≤640px only
+  the active link shows its label.
+
+### KPI card (`.kpi-card`) and badge (`.badge`)
+- The card is padded 14/16. The head row has the label on the left and the badge on the right. Below it come the mono
+  number (20–26px) and a caption.
+- Badge: 2px 8px padding, radius 6, 11px/500, tabular numbers. The variants are `good` (green tint), `down`
+  (red tint), `accent` and `muted`. Direction always shows an arrow (↑/↓), never color alone.
+
+### Chart header
+- The left side has the title and a sentence (`.sub`); the right side has the mono `.big-num` (26–34px) and a badge.
+
+### Missions bar columns (`.mbars`)
+- Each mission gets 10 thin bars, 3px gap, radius 3, stepping 5% shorter each, like a funnel. The filled bars use
+  `--accent`, `--good` when done and `--bad` when late. The % sits on top with a status badge.
+
+### Gauge (`.gauge`)
+- A semicircle, stroke 14 with round caps, track `--track` and fill `--accent` (`--bad` when off
+  track). The fill is not drawn at 0, because round caps would leave dots.
+
+### Time-per-project bar (`.ts-bar`)
+- An 8px stacked bar with 2px gaps. It uses the validated dark categorical palette `.s1`–`.s8`, colors
+  follow the project (config order), and past 8 projects everything goes to grey `.s0` "Other". The legend
+  has 2 columns: an 8px dot, the name (+ a "side" tag) and the mono hours.
+
+### Table (`.ptable`)
+- Header 12px `--tx-3`, rows 11px vertical padding with hairline dividers, and right-aligned
+  date columns in mono.

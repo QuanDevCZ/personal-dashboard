@@ -46,9 +46,44 @@ export async function mountJarvis(c) {
   renderHeat();
   renderCheckin();
   setInterval(tickVerdict, 1000);
+
+  // Sidebar: JARVIS sections (in page order) + the parked AI chat.
+  const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${d}</svg>`;
+  const nav = $('side-nav');
+  const item = (id, label, icon) => `<a href="#${id}" data-nav="${id}">${ic(icon)}<span>${label}</span></a>`;
+  nav.querySelector('[data-nav="top"]').insertAdjacentHTML('afterend', item('j-verdict', 'Plan', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'));
+  nav.querySelector('[data-nav="card-money"]').insertAdjacentHTML('afterend', item('j-heat', 'Activity', '<rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/>'));
+  nav.insertAdjacentHTML('beforeend',
+    item('j-check', 'Check-in', '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>') +
+    `<a href="#" data-nav="ai" class="soon" aria-disabled="true" title="Planned: chat with JARVIS via Claude Code">${ic('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>')}<span>AI Assistant</span><em class="soon-tag">soon</em></a>`);
+  $('side-bottom').insertAdjacentHTML('afterbegin', `<a href="https://quandevcz.github.io/personal-dashboard/" target="_blank" rel="noopener">${ic('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>')}<span>Public page</span></a>`);
+
+  // Bento board: drag to reorder, resize, layout saved per browser (Kokonut UI behaviour, plain JS).
+  const order = [
+    ['j-verdict', 5, 'Status'], ['j-steps', 7, "This week's steps"],
+    ['card-money', 7, 'Total profit'], ['j-week', 5, 'This week'],
+    ['j-heat', 12, 'Activity'], ['card-missions', 7, 'Missions'], ['card-why', 5, 'Why'],
+    ['j-check', 12, 'Sunday check-in'], ['card-projects', 12, 'Projects'],
+  ];
+  const cells = order.map(([id, span, label]) => ({ id, span, label, el: $(id) })).filter((c) => c.el);
+  const { mountBento } = await import('./bento.js');
+  mountBento(document.querySelector('.grid'), cells); // the chart redraws itself via its ResizeObserver
 }
 
 /* ---------------- Verdict + steps ---------------- */
+
+/** Semicircle gauge of steps done (the reference's "Sessions" card). */
+function gauge(done, total) {
+  const pct = total ? done / total : 0;
+  const arc = 'M 20 100 A 80 80 0 0 1 180 100';
+  return `<div class="gauge" role="img" aria-label="${done} of ${total} steps done">
+    <svg viewBox="0 0 200 108" aria-hidden="true">
+      <path d="${arc}" class="g-track" pathLength="100"/>
+      ${pct > 0 ? `<path d="${arc}" class="g-fill" pathLength="100" style="stroke-dasharray:${(pct * 100).toFixed(1)} 200"/>` : ""}
+    </svg>
+    <div class="g-center"><span class="num">${done}<small>/${total}</small></span><span class="caption">steps done</span></div>
+  </div>`;
+}
 function goalLabel(id) {
   const m = (ctx.goals.missions || []).find((x) => x.id === id);
   if (m) return `${m.id} · ${m.label}`;
@@ -94,17 +129,17 @@ function renderPlan() {
   $('j-verdict').className = `card hero c5 verdict v-${v.status}`;
   $('j-verdict').innerHTML = `
     <div class="card-head">
-      <span class="label" id="h-verdict"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>Status</span>
-      <span class="pill st st-pending">${upcoming ? 'Starts' : 'Week of'} ${ctx.fmtDate(week)}</span>
+      <span class="label" id="h-verdict">Status</span>
+      <span class="badge muted">${upcoming ? 'Starts' : 'Week of'} ${ctx.fmtDate(week)}</span>
     </div>
     <div class="v-head" role="status">${v.headline}</div>
     <ul class="v-reasons">${v.reasons.map((r) => `<li>${ctx.esc(r)}</li>`).join('')}${v.warnings.map((r) => `<li class="warn">${ctx.esc(r)}</li>`).join('')}</ul>
-    <div class="v-stats">
-      <div><b>${v.done}<small>/${v.total}</small></b><span class="caption">Steps</span></div>
-      <div><b>${upcoming ? '—' : ws.cur.buildDays}<small>/${buildHabit?.target ?? '–'}</small></b><span class="caption">Build days</span></div>
-      <div><b>${postsDone}<small>/${postHabit?.target ?? '–'}</small></b><span class="caption">Posts</span></div>
-    </div>
-    <div class="v-foot caption"><span>Week ends</span><span class="mono" id="v-clock"></span></div>`;
+    ${gauge(v.done, v.total)}
+    <div class="v-rows">
+      <div><span class="caption">Build days</span><b class="mono">${upcoming ? '—' : ws.cur.buildDays} / ${buildHabit?.target ?? '–'}</b></div>
+      <div><span class="caption">Posts</span><b class="mono">${postsDone} / ${postHabit?.target ?? '–'}</b></div>
+      <div><span class="caption">Week ends</span><b class="mono" id="v-clock"></b></div>
+    </div>`;
   tickVerdict();
 
   const el = $('j-steps');
@@ -175,28 +210,41 @@ function renderWeek() {
     ? `<b class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '↗ +' : '↘ −'}${hrs(Math.abs(diff))}</b> vs last week (${hrs(prev.minutes)})`
     : 'No data for last week';
   const mainPct = cur.mainPct == null ? null : Math.round(cur.mainPct * 100);
+
+  // Time per project (the reference's "Traffic sources"): colour follows the project, never its
+  // rank — the first 8 configured projects own the 8 validated dark series slots, the rest = Other.
+  const projects = ctx.activity.projects || [];
+  const slot = new Map(projects.slice(0, 8).map((p, i) => [p.id, i + 1]));
+  const info = new Map(projects.map((p) => [p.id, p]));
+  const segs = [];
+  let other = 0;
+  for (const [id, min] of Object.entries(cur.per || {})) {
+    if (!min) continue;
+    if (slot.has(id)) segs.push({ id, name: info.get(id)?.name || id, min, s: slot.get(id), side: info.get(id)?.focus !== 'main' });
+    else other += min;
+  }
+  segs.sort((a, b) => a.s - b.s); // stable order = stable colours
+  if (other) segs.push({ id: 'other', name: 'Other', min: other, s: 0, side: true });
+  const total = segs.reduce((a, x) => a + x.min, 0);
+
   $('j-week').innerHTML = `
     <div class="card-head">
-      <span class="label" id="h-week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>This week</span>
-      <span class="pill st st-pending">Day ${w.daysSoFar} of 7</span>
+      <span class="label" id="h-week">This week</span>
+      <span class="badge muted">Day ${w.daysSoFar} of 7</span>
     </div>
-    <div class="wk-stats">
-      <div><div class="kpi">${cur.buildDays}<small>/7</small></div><div class="caption">Build days</div></div>
-      <div><div class="kpi">${hrs(cur.minutes)}</div><div class="caption">Active</div></div>
-      <div><div class="kpi">${cur.commits}</div><div class="caption">Commits</div></div>
+    <div class="ts-stats">
+      <div><span class="caption">Build days</span><b class="mono">${cur.buildDays}/7</b></div>
+      <div><span class="caption">Active</span><b class="mono">${hrs(cur.minutes)}</b></div>
+      <div><span class="caption">Commits</span><b class="mono">${cur.commits}</b></div>
+      <div><span class="caption">Main goals</span><b class="mono">${mainPct == null ? '—' : mainPct + '%'}</b></div>
     </div>
-    <div class="delta">${deltaTxt}</div>
-    <div class="focus">
-      <div class="focus-head"><span class="label">Focus</span><span class="caption">${mainPct == null ? 'No activity yet' : `${mainPct}% on main goals`}</span></div>
-      <div class="split" role="img" aria-label="${mainPct == null ? 'No activity' : `Main ${mainPct} percent, side ${100 - mainPct} percent`}">
-        ${mainPct == null ? '<i class="sd" style="width:100%"></i>' : `<i class="mn" style="width:${mainPct}%"></i><i class="sd" style="width:${100 - mainPct}%"></i>`}
-      </div>
-      <div class="split-legend">
-        <span><i class="sw mn"></i>Main · ${hrs(cur.main)}</span>
-        <span><i class="sw sd"></i>Side · ${hrs(cur.side)}</span>
-      </div>
-    </div>
-    <div class="top-proj caption">${cur.top ? `Most time: <b>${ctx.esc(cur.top.name)}</b> · ${hrs(cur.top.minutes)} · ${cur.top.focus}` : 'Nothing logged yet this week'}</div>`;
+    <div class="ts-bar" role="img" aria-label="Time per project this week">${total
+      ? segs.map((x) => `<i class="s${x.s}" style="flex:${x.min}" title="${ctx.esc(x.name)} · ${hrs(x.min)}"></i>`).join('')
+      : '<i class="s0" style="flex:1"></i>'}</div>
+    <ul class="ts-legend">${total
+      ? segs.map((x) => `<li><i class="sw s${x.s}"></i><span class="tn">${ctx.esc(x.name)}${x.side && x.id !== 'other' ? '<em>side</em>' : ''}</span><b class="mono">${hrs(x.min)}</b></li>`).join('')
+      : '<li class="caption">Nothing logged yet this week.</li>'}</ul>
+    <div class="delta">${deltaTxt}</div>`;
 }
 
 /* ---------------- Activity heatmap ---------------- */
