@@ -51,7 +51,13 @@ and switches to a private mode:
   (`data/jarvis/income.json`). It never leaves the PC.
 - **Goal editing**: "Edit goals" (name, target, deadline, progress, why) and +1 / −1 on manual goals.
   This writes `site/data/goals.json`, which goes public on the next push.
+- **AI Assistant**: chat with JARVIS (sidebar → AI Assistant). The local server runs `claude -p` on my
+  Claude plan with no tools, so it can only talk. JARVIS reads a summary of my goals, plan, activity, income,
+  check-ins and projects. The prompt box has `/` commands, a model picker (Sonnet, Opus, Haiku) and stop.
+  Chats are saved privately in `data/jarvis/chats.json`.
 - **Sunday check-in**: one win, what went wrong, and energy from 1 to 5, saved locally.
+- **Pages**: every sidebar item is its own page (`#home`, `#income`, `#activity`, `#missions`,
+  `#projects`, `#checkin`, `#assistant`); the browser back button works.
 - **Bento board**: drag a card by its top handle (or long-press it) to reorder, drag the
   bottom-right corner to resize. Keyboard: focus the handle, use the arrows to move and
   Shift + left/right to resize. The layout is saved per browser; "Reset layout" is in the footer.

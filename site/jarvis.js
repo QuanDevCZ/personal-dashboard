@@ -1,6 +1,7 @@
 // JARVIS mode — private, local only. Loaded by main.js only when private/activity.json exists,
 // which happens only when served by serve.js on this PC. Maths lives in stats.js (tested).
-import { weekSummary, heatmap, mondayOf, planForWeek, verdict, isBuildDay, ymd, tminus, shinyLocks, perfectionFlags } from './stats.js';
+import { weekSummary, mondayOf, planForWeek, verdict, isBuildDay, ymd, tminus, shinyLocks, perfectionFlags, nextMove } from './stats.js';
+import { terrainSeries } from './terrain-core.js';
 
 const $ = (id) => document.getElementById(id);
 const hrs = (min) => (min >= 60 ? (min / 60).toFixed(1).replace(/\.0$/, '') + ' h' : Math.round(min) + ' min');
@@ -45,8 +46,6 @@ function initGoalEditing() {
 async function saveGoals(payload) {
   goals = await post('private/goals', payload);
   ctx.setGoals(goals);
-  const p = document.querySelector('.hello .purpose');
-  if (p && goals.why?.[0]) p.textContent = goals.why[0];
 }
 
 function flash(msg) {
@@ -124,8 +123,6 @@ function closeEditor() {
   const form = $('goal-editor');
   if (form) form.outerHTML = '<div class="mbars" id="missions" role="list"></div>';
   ctx.setGoals(goals);
-  const p = document.querySelector('.hello .purpose');
-  if (p && goals.why?.[0]) p.textContent = goals.why[0];
 }
 
 /* ---------------- Income log (private) ---------------- */
@@ -180,29 +177,66 @@ function renderIncomeBox() {
   }));
 }
 
+/**
+ * Tab icon: the voice-bars mark cut out of the private logo (866×650, black on white), drawn white
+ * on a dark rounded square. Built at runtime so the logo never has to be committed.
+ */
+function setJarvisFavicon() {
+  const img = new Image();
+  img.onload = () => {
+    const S = 64;
+    const c = document.createElement('canvas');
+    c.width = c.height = S;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0c0c0e';
+    g.beginPath();
+    g.roundRect(0, 0, S, S, 14);
+    g.fill();
+    // Bars region of the artwork (x 108–238, y 240–410), fitted into a 40px box, centred.
+    const sx = 108, sy = 240, sw = 130, sh = 170;
+    const k = 40 / sh;
+    const w = sw * k;
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.round(w);
+    tmp.height = 40;
+    const t = tmp.getContext('2d');
+    t.drawImage(img, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
+    // Black-on-white → white glyph on transparent (alpha from darkness).
+    const d = t.getImageData(0, 0, tmp.width, tmp.height);
+    for (let i = 0; i < d.data.length; i += 4) {
+      const lum = (d.data[i] + d.data[i + 1] + d.data[i + 2]) / 3;
+      d.data[i] = d.data[i + 1] = d.data[i + 2] = 255;
+      d.data[i + 3] = 255 - lum;
+    }
+    t.putImageData(d, 0, 0);
+    g.drawImage(tmp, (S - tmp.width) / 2, (S - 40) / 2);
+    let link = document.querySelector('link[rel="icon"]');
+    if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.append(link); }
+    link.type = 'image/png';
+    link.href = c.toDataURL('image/png');
+  };
+  img.src = 'private/logo.webp';
+}
+
 export async function mountJarvis(c) {
   ctx = c;
   document.documentElement.classList.add('jarvis');
   document.title = 'JARVIS';
+  setJarvisFavicon();
 
   // Brand: logo instead of the Mission Control mark.
   $('brand').innerHTML = '<span class="jlogo" role="img" aria-label="JARVIS"><img src="private/logo.webp" alt=""></span>';
-  const h = new Date().getHours();
-  $('greet').textContent = h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 
   [checkins, plans] = await Promise.all([
     ctx.getJSON('private/checkins.json').catch(() => []),
     ctx.getJSON('private/plans.json').catch(() => ({ weeks: [] })),
   ]);
 
-  // Morning view: purpose under the greeting.
-  const why = (ctx.goals.why || [])[0];
-  if (why) document.querySelector('.hello').insertAdjacentHTML('beforeend', `<p class="purpose">${ctx.esc(why)}</p>`);
-
   // Row 1: verdict + this week's steps (replaces the public countdown hero, which stays hidden).
   document.querySelector('.card.hero').hidden = true;
   const money = $('card-money');
   money.insertAdjacentHTML('beforebegin', `
+    <section class="card c12 next-move" id="j-next" aria-labelledby="h-next"></section>
     <section class="card hero c5 verdict" id="j-verdict" aria-labelledby="h-verdict"></section>
     <section class="card c7" id="j-steps" aria-labelledby="h-steps"></section>`);
   // Row 2: money + week stats. Row 3: heatmap.
@@ -213,7 +247,7 @@ export async function mountJarvis(c) {
 
   renderPlan();
   renderWeek();
-  renderHeat();
+  renderHeat().catch((e) => console.error('[jarvis] terrain', e));
   renderCheckin();
   setInterval(tickVerdict, 1000);
 
@@ -224,27 +258,38 @@ export async function mountJarvis(c) {
   initGoalEditing();
   renderIncomeBox();
 
-  // Sidebar: JARVIS sections (in page order) + the parked AI chat.
+  // Sidebar: one page per feature (hash routes, see route() in main.js).
   const ic = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">${d}</svg>`;
   const nav = $('side-nav');
   const item = (id, label, icon) => `<a href="#${id}" data-nav="${id}">${ic(icon)}<span>${label}</span></a>`;
-  nav.querySelector('[data-nav="top"]').insertAdjacentHTML('afterend', item('j-verdict', 'Plan', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/>'));
-  nav.querySelector('[data-nav="card-money"]').insertAdjacentHTML('afterend', item('j-heat', 'Activity', '<rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/>'));
+  nav.querySelector('[data-nav="income"]').insertAdjacentHTML('afterend', item('activity', 'Activity', '<rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/>'));
   nav.insertAdjacentHTML('beforeend',
-    item('j-check', 'Check-in', '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>') +
-    `<a href="#" data-nav="ai" class="soon" aria-disabled="true" title="Planned: chat with JARVIS via Claude Code">${ic('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>')}<span>AI Assistant</span><em class="soon-tag">soon</em></a>`);
+    item('checkin', 'Check-in', '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>') +
+    `<a href="#assistant" data-nav="assistant">${ic('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>')}<span>AI Assistant</span></a>`);
+  ctx.setRoutes({
+    home: { label: 'Home', ids: ['kpis', 'j-next', 'j-verdict', 'j-steps', 'card-why'] },
+    income: { label: 'Income', ids: ['card-money'] },
+    activity: { label: 'Activity', ids: ['j-week', 'j-heat'] },
+    missions: { label: 'Missions', ids: ['card-missions'] },
+    projects: { label: 'Projects', ids: ['card-projects'] },
+    checkin: { label: 'Sunday check-in', ids: ['j-check'] },
+  });
   $('side-bottom').insertAdjacentHTML('afterbegin', `<a href="https://quandevcz.github.io/personal-dashboard/" target="_blank" rel="noopener">${ic('<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>')}<span>Public page</span></a>`);
 
   // Bento board: drag to reorder, resize, layout saved per browser (Kokonut UI behaviour, plain JS).
   const order = [
-    ['j-verdict', 5, 'Status'], ['j-steps', 7, "This week's steps"],
-    ['card-money', 7, 'Total profit'], ['j-week', 5, 'This week'],
-    ['j-heat', 12, 'Activity'], ['card-missions', 7, 'Missions'], ['card-why', 5, 'Why'],
+    ['j-next', 12, 'Next move'], ['j-verdict', 5, 'Status'], ['j-steps', 7, "This week's steps"],
+    ['card-money', 12, 'Income'], ['j-week', 5, 'This week'],
+    ['j-heat', 12, 'Activity'], ['card-missions', 12, 'Missions'], ['card-why', 12, 'Why'],
     ['j-check', 12, 'Sunday check-in'], ['card-projects', 12, 'Projects'],
   ];
   const cells = order.map(([id, span, label]) => ({ id, span, label, el: $(id) })).filter((c) => c.el);
   const { mountBento } = await import('./bento.js');
   mountBento(document.querySelector('.grid'), cells); // the chart redraws itself via its ResizeObserver
+
+  // AI Assistant: chat with JARVIS (claude -p via serve.js, on the user's Claude plan, no tools).
+  const { mountAssistant } = await import('./assist.js');
+  await mountAssistant({ fmtDate: ctx.fmtDate });
 }
 
 /* ---------------- Verdict + steps ---------------- */
@@ -281,7 +326,91 @@ function activeWeek(now = new Date()) {
   return { week: thisWeek, plan: null, upcoming: false };
 }
 
+/** Tick/untick one step through serve.js and keep the local copy in sync. */
+async function saveStep(week, id, done) {
+  const r = await fetch('private/step', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ week, id, done }),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  const updated = await r.json();
+  plans = { ...plans, weeks: plans.weeks.map((w) => (w.week === week ? updated : w)) };
+}
+
+/* ---------------- Next move: one step, one click to start ---------------- */
+let skip = 0; // "Not tonight" rotates through open steps; resets on reload
+
+function renderNext() {
+  const el = $('j-next');
+  if (!el) return;
+  const { week, plan, upcoming } = activeWeek();
+  const m = nextMove(plan, ctx.activity.projects || [], skip);
+  const head = (right = '') => `<div class="card-head">
+      <span class="label" id="h-next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>Next move</span>${right}</div>`;
+
+  if (!m) {
+    el.innerHTML = `${head()}<p class="nm-text nm-quiet">No plan this week. Run <code>/jarvis plan</code> in Claude Code. Your next move comes from it.</p>`;
+    return;
+  }
+  if (m.allDone) {
+    el.innerHTML = `${head(`<span class="badge good">${m.total} of ${m.total} done</span>`)}<p class="nm-text nm-quiet">Every step is done${upcoming ? ' for next week already' : ''}. Ship something extra, or rest.</p>`;
+    return;
+  }
+
+  const { step, kind, project } = m;
+  const hint = kind === 'message'
+    ? 'This is a message, not a build. "Draft it" copies a drafting prompt. Paste it into Claude Code.'
+    : project
+      ? `Start opens ${ctx.esc(project.name)} in VS Code and copies the prompt. Paste it into Claude Code.`
+      : 'Start copies the prompt. Paste it into Claude Code.';
+  el.innerHTML = `${head(`<span class="caption">${m.index + 1} of ${m.open} open${upcoming ? ' · next week' : ''}</span>`)}
+    <div class="eyebrow nm-goal">${ctx.esc(goalLabel(step.goal))}${project ? ` · ${ctx.esc(project.name)}` : ''}</div>
+    <p class="nm-text">${ctx.esc(step.text)}</p>
+    <div class="nm-actions">
+      <button type="button" class="btn" id="nm-start">${kind === 'message' ? 'Draft it' : 'Start'}</button>
+      <button type="button" class="pill" id="nm-done">Mark done</button>
+      ${m.open > 1 ? '<button type="button" class="pill" id="nm-skip">Not tonight</button>' : ''}
+    </div>
+    <p class="caption nm-msg" id="nm-msg" role="status">${hint}</p>`;
+
+  const msg = (t, err = false) => { const p = $('nm-msg'); p.textContent = t; p.classList.toggle('err', err); };
+
+  $('nm-start').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    let copied = true;
+    try { await navigator.clipboard.writeText(m.prompt); } catch { copied = false; }
+    try {
+      if (kind === 'build' && project) {
+        const r = await fetch('private/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ project: project.id }) });
+        if (!r.ok) throw new Error(await r.text());
+        msg(copied ? `Opening ${project.name} in VS Code. The prompt is copied, so paste it into Claude Code.` : `Opening ${project.name}. Couldn't copy the prompt: ${m.prompt}`);
+      } else {
+        msg(copied ? 'Prompt copied. Paste it into Claude Code.' : `Couldn't copy. Prompt: ${m.prompt}`, !copied);
+      }
+    } catch (err) {
+      msg(`Couldn't open VS Code (${err.message || 'is start.cmd running?'}).${copied ? ' The prompt is still copied.' : ''}`, true);
+    }
+    b.disabled = false;
+  });
+
+  $('nm-done').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    try {
+      await saveStep(week, step.id, true);
+      skip = 0;
+      renderPlan(); // re-renders the steps, the verdict and this card
+    } catch {
+      e.currentTarget.disabled = false;
+      msg('Could not save. Is start.cmd running?', true);
+    }
+  });
+
+  $('nm-skip')?.addEventListener('click', () => { skip += 1; renderNext(); });
+}
+
 function renderPlan() {
+  renderNext();
   const now = new Date();
   const { week, plan, upcoming } = activeWeek(now);
   const ws = weekSummary(ctx.activity, now);
@@ -351,13 +480,7 @@ function renderPlan() {
   el.querySelectorAll('input[data-step]').forEach((box) => box.addEventListener('change', async () => {
     box.disabled = true;
     try {
-      const r = await fetch('private/step', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ week, id: box.dataset.step, done: box.checked }),
-      });
-      if (!r.ok) throw new Error(await r.text());
-      const updated = await r.json();
-      plans = { ...plans, weeks: plans.weeks.map((w) => (w.week === week ? updated : w)) };
+      await saveStep(week, box.dataset.step, box.checked);
       renderPlan();
     } catch (err) {
       box.checked = !box.checked;
@@ -424,59 +547,40 @@ function renderWeek() {
     <div class="delta">${deltaTxt}</div>`;
 }
 
-/* ---------------- Activity heatmap ---------------- */
-function renderHeat() {
-  const weeks = 8;
-  const g = heatmap(ctx.activity, weeks);
+/* ---------------- Activity terrain (GitHub-style graph that tilts into 3D) ---------------- */
+const TERRAIN_WEEKS = 26;
+let terrain = null;
+
+async function renderHeat() {
   const names = new Map((ctx.activity.projects || []).map((p) => [p.id, p.name]));
   const byDate = new Map((ctx.activity.days || []).map((d) => [d.date, d]));
-  const total = g.flat().reduce((a, c) => a + c.minutes, 0);
-  const active = g.flat().filter((c) => c.level > 0).length;
-
-  let months = '';
-  let last = '';
-  g.forEach((col) => {
-    const m = ctx.fmtDate(col[0].date, { month: 'short' });
-    months += `<span>${m !== last ? m : ''}</span>`;
-    last = m;
-  });
-  const rows = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'].map((d) => `<span>${d}</span>`).join('');
-  const cells = g.map((col) => `<div class="hm-col">${col.map((c) =>
-    `<i class="hm l${c.level}${c.future ? ' fut' : ''}" data-d="${c.date}" tabindex="${c.future ? -1 : 0}" aria-label="${ctx.fmtDate(c.date, { weekday: 'short', day: 'numeric', month: 'short' })}: ${c.future ? 'upcoming' : `${hrs(c.minutes)}, ${c.commits} commits`}"></i>`).join('')}</div>`).join('');
+  const sr = terrainSeries(ctx.activity, TERRAIN_WEEKS, ymd(new Date()));
+  const active = sr.minutes.filter((m) => m > 0).length;
+  const commits = sr.commits.reduce((a, n) => a + n, 0);
 
   $('j-heat').innerHTML = `
     <div class="card-head">
-      <span class="label" id="h-heat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="3" y="17" width="5" height="4" rx="1"/></svg>Activity · ${weeks} weeks</span>
-      <span class="caption">${active} active days · ${hrs(total)}</span>
+      <span class="label" id="h-heat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="5" height="5" rx="1"/><rect x="10" y="3" width="5" height="5" rx="1"/><rect x="17" y="3" width="4" height="5" rx="1"/><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="10" y="10" width="5" height="5" rx="1"/><rect x="3" y="17" width="5" height="4" rx="1"/></svg>Activity</span>
+      <span class="caption">${active} active days · ${commits} commits</span>
     </div>
-    <div class="hm-wrap">
-      <div class="hm-months" style="grid-template-columns:repeat(${weeks},1fr)">${months}</div>
-      <div class="hm-body"><div class="hm-days">${rows}</div><div class="hm-grid" style="grid-template-columns:repeat(${weeks},1fr)">${cells}</div></div>
-      <div class="hm-legend"><span class="caption">Less</span>${[0, 1, 2, 3, 4].map((l) => `<i class="hm l${l}"></i>`).join('')}<span class="caption">More</span></div>
-    </div>
-    <div class="tip" id="hm-tip" hidden></div>`;
+    <div id="j-terrain"></div>`;
 
-  const tip = $('hm-tip');
-  const card = $('j-heat');
-  const show = (el) => {
-    const d = el.dataset.d;
-    const day = byDate.get(d);
-    const parts = Object.entries(day?.projects || {}).filter(([, p]) => p.minutes || p.commits)
-      .sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 3)
-      .map(([id, p]) => `<span class="tp">${ctx.esc(names.get(id) || id)} · ${hrs(p.minutes)}${p.commits ? ` · ${p.commits}c` : ''}</span>`).join('');
-    const tot = Object.values(day?.projects || {}).reduce((a, p) => a + p.minutes, 0);
-    tip.innerHTML = `${ctx.fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short' })}<b>${el.classList.contains('fut') ? 'Upcoming' : tot ? hrs(tot) : 'No activity'}</b>${parts}`;
-    tip.hidden = false;
-    const r = el.getBoundingClientRect();
-    const cr = card.getBoundingClientRect();
-    tip.style.left = Math.min(cr.width - 90, Math.max(90, r.left - cr.left + r.width / 2)) + 'px';
-    tip.style.top = r.top - cr.top - 6 + 'px';
-  };
-  card.querySelectorAll('.hm-grid .hm').forEach((el) => {
-    el.addEventListener('pointerenter', () => show(el));
-    el.addEventListener('focus', () => show(el));
-    el.addEventListener('pointerleave', () => { tip.hidden = true; });
-    el.addEventListener('blur', () => { tip.hidden = true; });
+  const { mountTerrain } = await import('./terrain.js');
+  terrain?.destroy();
+  terrain = mountTerrain($('j-terrain'), {
+    values: sr.minutes,
+    endDate: sr.endDate,
+    // GitHub's wording: "3 contributions on Tue, 1 Dec", here in build time + commits + top projects.
+    describe: (i, minutes) => {
+      const date = sr.dates[i];
+      const when = ctx.fmtDate(date, { weekday: 'short', day: 'numeric', month: 'short' });
+      if (!minutes && !sr.commits[i]) return `No activity on ${when}`;
+      const top = Object.entries(byDate.get(date)?.projects || {}).filter(([, p]) => p.minutes)
+        .sort((a, b) => b[1].minutes - a[1].minutes).slice(0, 2).map(([id]) => names.get(id) || id);
+      const c = sr.commits[i];
+      return `${hrs(minutes)}${c ? ` · ${c} commit${c === 1 ? '' : 's'}` : ''} on ${when}${top.length ? ` · ${top.join(', ')}` : ''}`;
+    },
+    summary: (minutes, weeks) => `${hrs(minutes)} of building in the last ${weeks} weeks`,
   });
 }
 

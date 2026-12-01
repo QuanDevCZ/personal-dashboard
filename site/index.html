@@ -26,10 +26,10 @@
       </button>
     </div>
     <nav class="side-nav" id="side-nav">
-      <a href="#top" data-nav="top"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
-      <a href="#card-money" data-nav="card-money"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Income</span></a>
-      <a href="#card-missions" data-nav="card-missions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Missions</span></a>
-      <a href="#card-projects" data-nav="card-projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Projects</span></a>
+      <a href="#home" data-nav="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
+      <a href="#income" data-nav="income"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><span>Income</span></a>
+      <a href="#missions" data-nav="missions"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span>Missions</span></a>
+      <a href="#projects" data-nav="projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>Projects</span></a>
     </nav>
     <div class="side-bottom" id="side-bottom">
       <a href="https://github.com/QuanDevCZ/personal-dashboard" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 19c-4 1.5-4-2-6-2.5M15 22v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg><span>Source code</span></a>
@@ -37,19 +37,14 @@
   </aside>
 
   <main class="main" id="top">
-    <header class="head">
+    <header class="head" id="head">
       <div class="hello">
-        <h1><span id="greet">Welcome back</span>, <em id="op">Operator</em></h1>
-        <p id="today"></p>
-      </div>
-      <div class="head-ctrl">
-        <span class="pill" id="feed"><span class="dot"></span><span>Connecting…</span></span>
-        <span class="pill" id="clock" aria-label="Local time">--:--:--</span>
+        <h1 id="page-title"></h1>
       </div>
     </header>
 
     <!-- KPI row: filled by main.js (public) or with my income (JARVIS) -->
-    <section class="kpis" aria-label="Key numbers">
+    <section class="kpis" id="kpis" aria-label="Key numbers">
       <article class="card kpi-card">
         <div class="kpi-head"><span class="label" id="kl0">&nbsp;</span><span class="badge" id="kb0" hidden></span></div>
         <div class="num" id="kn0">—</div>
@@ -79,7 +74,7 @@
 
     <div class="grid">
       <!-- hero: next deadline (public) -->
-      <section class="card hero c5" aria-labelledby="h-next">
+      <section class="card hero c5" id="card-hero" aria-labelledby="h-next">
         <div class="card-head">
           <span class="label" id="h-next">Next deadline</span>
           <span class="badge accent" id="hero-no">—</span>

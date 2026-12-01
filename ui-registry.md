@@ -210,3 +210,28 @@ brand, name or data.
 ### Table (`.ptable`)
 - Header 12px `--tx-3`, rows 11px vertical padding with hairline dividers, and right-aligned
   date columns in mono.
+
+### AI Assistant (JARVIS) — added 2026-11-30
+The prompt box behaviour is ported from Kokonut UI's ai-prompt (React) to plain JS: `site/assist.js`.
+- **View:** `body.assist-open` hides every other section of the page. The sidebar swaps to `.assist-side`
+  (Back · New chat · history grouped by day).
+- **Thread:** max 760px, centred, 18px gap. User bubble: `--card-2`, hairline, radius 14/14/4/14. JARVIS: a
+  28px accent-tint avatar with a spark icon, plain text at 14px/1.6, model name in 11px mono.
+- **Prompt:** `--card` with a `--line-hi` border and radius 16. On focus it gets an accent-edge border plus a 4px accent-tint
+  ring. The textarea grows up to 220px. The bottom bar has the model button (ghost, spark icon in accent), keyboard hints
+  in `kbd` chips, and a round 32px send button (`--tx` fill) that turns into stop (`--card-2` with a square).
+- **Menus** (`/` commands, model picker): `--card-2`, `--line-hi` border, radius 12, deep shadow. The
+  selected row is white at 5%, and the command keys are in mono accent.
+- **Suggestion cards:** a 3-column grid of `.card` buttons with a 13px/500 title and a 12px `--tx-3` description.
+
+### Activity terrain
+File: `site/terrain.js` (`mountTerrain`), styles `.terrain` / `.tr-*` in `site/styles.css`
+| Property | Value |
+|---|---|
+| Levels | `--terrain-0..4`: `#232328` `#0e4429` `#006d32` `#26a641` `#39d353` (GitHub dark greens, this card only) |
+| Hovered column | `--terrain-hover` `#aff5b4` |
+| Labels | `--terrain-text` = `--tx-3`, 11px |
+| Toggle | segmented, 6px radius, `--card-2` track, pressed = `--track` |
+| Canvas | 300px tall (220px under 640px), `--r-tile` radius |
+| Legend | 10px squares, 2px radius, Less → More |
+Rule: the green is a data scale, not a second accent. It is used only inside the terrain.

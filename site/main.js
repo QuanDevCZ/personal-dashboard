@@ -42,19 +42,20 @@ async function boot() {
         setGoals: (g) => { state.goals = g; renderWhy(); renderStatic(); tick(); },
         setIncome: (log) => { state.income = incomeStats(log.entries); renderStatic(); renderMoney(); tick(); },
         enableEditing: () => { state.editable = true; },
+        setRoutes: (r) => setRoutes(r),
       });
     } catch (e) {
       console.error('[jarvis] failed to mount', e);
     }
   }
 
-  $('op').textContent = goals.operator || 'Operator';
   renderWhy();
   renderProjects();
   renderStatic();
   renderMoney();
   tick();
   setInterval(tick, 1000);
+  route();
 }
 
 function renderWhy() {
@@ -139,9 +140,6 @@ function renderStatic() {
     </div>`;
   }).join('');
 
-  const now = new Date();
-  $('today').textContent = `${now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} · ${live} mission${live === 1 ? '' : 's'} active`;
-
   // hero
   const nx = nextMission(g.missions, rs);
   if (nx) {
@@ -161,11 +159,6 @@ function renderStatic() {
     $('hero-title').textContent = 'All missions complete. Set the next one.';
     $('hero-bar').hidden = true;
   }
-
-  // Mode pill: private JARVIS on this PC, or the public page.
-  $('feed').innerHTML = state.income
-    ? '<span class="dot on"></span><span>Private · this PC</span>'
-    : '<span class="dot"></span><span>Public view</span>';
 
   // KPI row. Slots 2-4 are the same everywhere; 0-1 show my income only in private mode.
   const ps = state.pub?.projects || [];
@@ -216,7 +209,6 @@ function renderStatic() {
 /* ---------------- 1 Hz tick ---------------- */
 function tick() {
   const now = new Date();
-  $('clock').textContent = now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   if (!state.goals) return;
   const rs = results(now.getTime());
   const nx = nextMission(state.goals.missions, rs);
@@ -242,7 +234,7 @@ function renderMoney() {
   const m = state.income;
   if (!m) {
     card.hidden = true;
-    document.querySelector('#side-nav [data-nav="card-money"]')?.setAttribute('hidden', '');
+    document.querySelector('#side-nav [data-nav="income"]')?.setAttribute('hidden', '');
     return;
   }
   card.hidden = false;
@@ -367,35 +359,44 @@ function initSidebar() {
     setCollapsed(on);
     try { localStorage.setItem(SIDE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
   });
-  // Smooth jump to a card; the address bar doesn't change.
+  // Disabled items ("soon") don't navigate.
   $('side-nav').addEventListener('click', (e) => {
-    const a = e.target.closest('a[data-nav]');
-    if (!a || a.classList.contains('soon')) { if (a) e.preventDefault(); return; }
-    const target = a.dataset.nav === 'top' ? $('top') : $(a.dataset.nav);
-    if (!target) return;
-    e.preventDefault();
-    target.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-    setActive(a.dataset.nav);
+    const a = e.target.closest('a.soon');
+    if (a) e.preventDefault();
   });
-  // Highlight the section in view.
-  const setActive = (id) => document.querySelectorAll('#side-nav a[data-nav]').forEach((x) => x.classList.toggle('active', x.dataset.nav === id));
-  const watch = () => {
-    const links = [...document.querySelectorAll('#side-nav a[data-nav]:not(.soon)')];
-    if (window.scrollY < 80) return setActive('top');
-    let best = null;
-    for (const l of links) {
-      const el = l.dataset.nav === 'top' ? null : $(l.dataset.nav);
-      if (!el || el.offsetParent === null) continue;
-      const r = el.getBoundingClientRect();
-      if (r.top < innerHeight * 0.4 && (!best || r.top > best.top)) best = { id: l.dataset.nav, top: r.top };
-    }
-    setActive(best ? best.id : 'top');
-  };
-  let tk = 0;
-  addEventListener('scroll', () => { cancelAnimationFrame(tk); tk = requestAnimationFrame(watch); }, { passive: true });
-  watch();
 }
 initSidebar();
+
+/* ---------------- pages (hash routes) ---------------- */
+// Each sidebar item is its own page: #home, #missions, … A route lists the cards it shows.
+// JARVIS mode replaces the routes with its own (setRoutes). #assistant is handled by assist.js.
+let routes = {
+  home: { label: 'Home', ids: ['kpis', 'card-hero', 'card-why'] },
+  missions: { label: 'Missions', ids: ['card-missions'] },
+  projects: { label: 'Projects', ids: ['card-projects'] },
+};
+const ROUTED = () => [...new Set(Object.values(routes).flatMap((r) => r.ids))];
+
+function route() {
+  let page = location.hash.slice(1) || 'home';
+  document.querySelectorAll('#side-nav a[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
+  if (page === 'assistant') return; // its own full-screen view (assist.js)
+  if (!routes[page]) page = 'home';
+  const show = new Set(routes[page].ids);
+  for (const id of ROUTED()) $(id)?.classList.toggle('page-off', !show.has(id));
+  const app = $('app');
+  app.dataset.page = page;
+  // A page with a single card shows it full width.
+  app.toggleAttribute('data-single', routes[page].ids.filter((id) => id !== 'kpis').length === 1);
+  // Title: "Overview" on Home, the page name elsewhere (same header on every page).
+  $('page-title').textContent = page === 'home' ? 'Overview' : routes[page].label;
+  document.querySelectorAll('#side-nav a[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === page));
+  scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+
+/** Called by JARVIS mode before the first render. */
+function setRoutes(r) { routes = r; }
 
 boot().catch((e) => {
   console.error('[mission-control]', e);

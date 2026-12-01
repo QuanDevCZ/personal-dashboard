@@ -4,7 +4,7 @@ import {
   incomeStats, cleanIncome, validateGoals, applyIncomeMilestones, crossDate, windowSeries, periodDelta, shippedCount, missionProgress,
   nextMission, tminus, niceTicks, linePath, toPublic, upsertSnapshot, PUBLIC_FIELDS,
   mondayOf, isBuildDay, weekSummary, heatLevel, heatmap, cleanCheckin, upsertCheckin,
-  planForWeek, toggleStep, verdict, shinyLocks, perfectionFlags,
+  planForWeek, toggleStep, verdict, shinyLocks, perfectionFlags, nextMove, stepProject, projectPath,
 } from './stats.js';
 
 /* ---------------- Distraction detectors ---------------- */
@@ -354,4 +354,52 @@ test('upsertSnapshot keeps one entry per day', () => {
   h = upsertSnapshot(h, { date: '2026-11-26', shipped: 2 });
   h = upsertSnapshot(h, { date: '2026-11-27', shipped: 4 });
   assert.deepEqual(h, [{ date: '2026-11-26', shipped: 2 }, { date: '2026-11-27', shipped: 4 }]);
+});
+
+/* ---------------- Next move ---------------- */
+const PROJ = [{ id: 'sauna-asia', name: 'Sauna Asia' }, { id: 'portfolio', name: 'Portfolio' }, { id: 'sa', name: 'Sa' }];
+const plan = (steps) => ({ week: '2026-11-30', steps: steps.map(([text, done], i) => ({ id: 'w' + i, text, goal: '03', done: !!done })) });
+
+test('stepProject: longest name wins, case-insensitive, ignores names under 3 chars', () => {
+  assert.deepEqual(stepProject('Sauna asia → 4/4: run /ship', PROJ), { id: 'sauna-asia', name: 'Sauna Asia' });
+  assert.deepEqual(stepProject('Portfolio: fill the links', PROJ), { id: 'portfolio', name: 'Portfolio' });
+  assert.equal(stepProject('Read a book', PROJ), null);
+  assert.equal(stepProject('Sa', PROJ), null);
+});
+
+test('nextMove: null without a plan, allDone when everything is ticked', () => {
+  assert.equal(nextMove(null, PROJ), null);
+  assert.equal(nextMove({ steps: [] }, PROJ), null);
+  assert.deepEqual(nextMove(plan([['a', true], ['b', true]]), PROJ), { allDone: true, total: 2 });
+});
+
+test('nextMove: first open step in plan order, skip rotates and wraps', () => {
+  const p = plan([['Ask Sauna Asia for a testimonial', true], ['Sauna Asia → 4/4: run /ship', false], ['Portfolio: fill the links', false]]);
+  const m = nextMove(p, PROJ);
+  assert.equal(m.step.id, 'w1');
+  assert.equal(m.kind, 'build');
+  assert.deepEqual(m.project, { id: 'sauna-asia', name: 'Sauna Asia' });
+  assert.equal(m.open, 2);
+  assert.equal(m.total, 3);
+  assert.match(m.prompt, /plan\.txt/);
+  assert.equal(nextMove(p, PROJ, 1).step.id, 'w2');
+  assert.equal(nextMove(p, PROJ, 2).step.id, 'w1');
+  assert.equal(nextMove(p, PROJ, -1).step.id, 'w2');
+});
+
+test('nextMove: message steps get a drafting prompt instead of a build prompt', () => {
+  const m = nextMove(plan([['Ask Sauna Asia for a testimonial', false]]), PROJ);
+  assert.equal(m.kind, 'message');
+  assert.match(m.prompt, /ready to send/);
+  assert.equal(nextMove(plan([['Post 1× on X', false]]), PROJ).kind, 'message');
+  assert.equal(nextMove(plan([['Postgres migration for Portfolio', false]]), PROJ).kind, 'build');
+});
+
+test('projectPath: known id only, rejects shell-breaking paths', () => {
+  const cfg = { projects: [{ id: 'a', path: 'C:\\Users\\Dell\\Projects\\a b' }, { id: 'bad', path: 'C:\\x" & calc' }, { id: 'pct', path: 'C:\\%PATH%' }] };
+  assert.equal(projectPath(cfg, 'a'), 'C:\\Users\\Dell\\Projects\\a b');
+  assert.equal(projectPath(cfg, 'bad'), null);
+  assert.equal(projectPath(cfg, 'pct'), null);
+  assert.equal(projectPath(cfg, 'nope'), null);
+  assert.equal(projectPath(null, 'a'), null);
 });

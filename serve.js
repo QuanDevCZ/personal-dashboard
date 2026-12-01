@@ -5,15 +5,18 @@
 //   POST /private/step    → ticks a weekly plan step
 //   POST /private/income  → { action: 'add', entry } | { action: 'delete', id }  (data/jarvis/income.json)
 //   POST /private/goals   → { why, missions }  → site/data/goals.json (public on the next push)
+//   POST /private/open    → { project } → opens that project's folder (from config.json) in VS Code
 // Bound to 127.0.0.1 only, because it can write files.   Usage: node serve.js [port]
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { extname, join, normalize, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  cleanCheckin, upsertCheckin, toggleStep, cleanIncome, incomeStats, validateGoals, applyIncomeMilestones,
+  cleanCheckin, upsertCheckin, toggleStep, cleanIncome, incomeStats, validateGoals, applyIncomeMilestones, projectPath,
 } from './site/stats.js';
+import { makeAssistant } from './assist-server.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = join(here, 'site');
@@ -22,6 +25,10 @@ const CHECKINS = join(PRIV, 'checkins.json');
 const PLANS = join(PRIV, 'plans.json');
 const INCOME = join(PRIV, 'income.json');
 const GOALS = join(SITE, 'data', 'goals.json');
+const CONFIG = join(PRIV, 'config.json');
+
+const sendJSON = (res, code, data) => res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
+const assistant = makeAssistant({ root: here, readBody: (req, limit) => readBody(req, limit), sendJSON });
 
 const readJSON = async (file, fallback) => (existsSync(file) ? JSON.parse(await readFile(file, 'utf8')) : fallback);
 const writeJSON = (file, data) => writeFile(file, JSON.stringify(data, null, 2) + '\n');
@@ -97,6 +104,16 @@ createServer(async (req, res) => {
     return;
   }
 
+  if (path === '/private/ask' || path === '/private/chat-delete') {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return; }
+    try {
+      await (path === '/private/ask' ? assistant.ask(req, res) : assistant.remove(req, res));
+    } catch (e) {
+      if (!res.headersSent) sendJSON(res, 500, { error: 'Server error: ' + e.message });
+    }
+    return;
+  }
+
   if (path === '/private/income') {
     if (req.method !== 'POST') { res.writeHead(405).end(); return; }
     try {
@@ -128,6 +145,27 @@ createServer(async (req, res) => {
       const next = await syncIncomeMilestones({ ...current, why: v.why.length ? v.why : current.why, missions: v.missions });
       await writeJSON(GOALS, next);
       res.writeHead(200, { 'Content-Type': TYPES['.json'] }).end(JSON.stringify(next));
+    } catch (e) {
+      res.writeHead(400).end('Bad request');
+    }
+    return;
+  }
+
+  if (path === '/private/open') {
+    if (req.method !== 'POST') { res.writeHead(405).end(); return; }
+    // Starts a program, so only this page may ask: other sites can't spoof a localhost Origin.
+    const origin = req.headers.origin || '';
+    if (origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) { res.writeHead(403).end('Forbidden'); return; }
+    try {
+      const { project } = JSON.parse(await readBody(req, 512));
+      const dir = projectPath(await readJSON(CONFIG, {}), project);
+      if (!dir || !existsSync(dir)) { res.writeHead(404).end('Unknown project'); return; }
+      // `code` is a .cmd on Windows, which Node only runs through a shell; the path is quoted
+      // and projectPath() already rejected anything that could break out of the quotes.
+      const child = spawn(`code "${dir}"`, { shell: true, detached: true, stdio: 'ignore', windowsHide: true });
+      child.on('error', () => {});
+      child.unref();
+      sendJSON(res, 200, { ok: true });
     } catch (e) {
       res.writeHead(400).end('Bad request');
     }

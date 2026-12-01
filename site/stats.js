@@ -410,6 +410,52 @@ export function toggleStep(plans, week, id, done, now = new Date()) {
   };
 }
 
+/* ---------------- Next move ---------------- */
+
+// Steps that are a message to someone, not a build session: no editor to open.
+const MESSAGE_STEP = /^(ask|email|e-mail|message|text|call|send|post|reply|dm)\b/i;
+
+/** The project a step is about: the longest project name found in its text (case-insensitive). */
+export function stepProject(text, projects = []) {
+  const t = String(text || '').toLowerCase();
+  let best = null;
+  for (const p of projects) {
+    const name = String(p?.name || '').toLowerCase();
+    if (name.length < 3 || !t.includes(name)) continue;
+    if (!best || name.length > best.name.length) best = { id: p.id, name: p.name };
+  }
+  return best;
+}
+
+/**
+ * The one thing to do next: the open steps of this week's plan, in plan order (JARVIS orders them).
+ * `skip` rotates through the open steps (wraps around).
+ * Returns null when there's no plan, or
+ * { allDone: true, total } when everything is ticked, or
+ * { step, kind: 'build' | 'message', project: { id, name } | null, prompt, index, open, total }.
+ */
+export function nextMove(plan, projects = [], skip = 0) {
+  if (!plan?.steps?.length) return null;
+  const open = plan.steps.filter((s) => !s.done);
+  if (!open.length) return { allDone: true, total: plan.steps.length };
+  const index = ((skip % open.length) + open.length) % open.length;
+  const step = open[index];
+  const kind = MESSAGE_STEP.test(step.text.trim()) ? 'message' : 'build';
+  const project = stepProject(step.text, projects);
+  const where = project ? ` in ${project.name}` : '';
+  const prompt = kind === 'message'
+    ? `Help me write this${where ? ` (it's about ${project.name})` : ''}: "${step.text}". Draft it short and in my voice (read how-i-write.md). Give me only the text, ready to send.`
+    : `My next move this week${where}: "${step.text}". Read plan.txt and CLAUDE.md first. Then help me finish it in one short sitting (I have under an hour), and tell me when it's done.`;
+  return { step, kind, project, prompt, index, open: open.length, total: plan.steps.length };
+}
+
+/** Folder for a project id from config.json, or null. Rejects paths that could break a shell quote. */
+export function projectPath(config, id) {
+  const p = (config?.projects || []).find((x) => x.id === id);
+  if (!p || typeof p.path !== 'string' || !p.path || /["%\r\n]/.test(p.path)) return null;
+  return p.path;
+}
+
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /**
