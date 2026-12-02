@@ -55,5 +55,24 @@
       "anubi": "3/4",
       "ples-2027": null
     }
+  },
+  {
+    "date": "2026-12-02",
+    "shipped": 3,
+    "active": 4,
+    "total": 11,
+    "ships": {
+      "sauna-asia": "2/4",
+      "forge": "3/4 + vynecháno",
+      "elektrolab": "4/4",
+      "portfolio": "1/4",
+      "chord-hands": "4/4",
+      "night-racer": "3/4",
+      "cognispace": "4/4",
+      "anubi": "3/4",
+      "ples-2027": null,
+      "ticket-tracker": "3/4",
+      "desk-buddy": "0/4"
+    }
   }
 ]

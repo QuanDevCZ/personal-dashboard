@@ -267,7 +267,7 @@ export async function mountJarvis(c) {
     item('checkin', 'Check-in', '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>') +
     `<a href="#assistant" data-nav="assistant">${ic('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>')}<span>AI Assistant</span></a>`);
   ctx.setRoutes({
-    home: { label: 'Home', ids: ['kpis', 'j-next', 'j-verdict', 'j-steps', 'card-why'] },
+    home: { label: 'Home', ids: ['kpis', 'j-next', 'j-verdict', 'j-steps'] },
     income: { label: 'Income', ids: ['card-money'] },
     activity: { label: 'Activity', ids: ['j-week', 'j-heat'] },
     missions: { label: 'Missions', ids: ['card-missions'] },
@@ -280,7 +280,7 @@ export async function mountJarvis(c) {
   const order = [
     ['j-next', 12, 'Next move'], ['j-verdict', 5, 'Status'], ['j-steps', 7, "This week's steps"],
     ['card-money', 12, 'Income'], ['j-week', 5, 'This week'],
-    ['j-heat', 12, 'Activity'], ['card-missions', 12, 'Missions'], ['card-why', 12, 'Why'],
+    ['j-heat', 12, 'Activity'], ['card-missions', 12, 'Missions'],
     ['j-check', 12, 'Sunday check-in'], ['card-projects', 12, 'Projects'],
   ];
   const cells = order.map(([id, span, label]) => ({ id, span, label, el: $(id) })).filter((c) => c.el);

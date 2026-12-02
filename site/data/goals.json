@@ -9,12 +9,12 @@
   "missions": [
     {
       "id": "01",
-      "label": "First money",
-      "source": "income",
+      "label": "First paying client",
+      "source": "manual",
       "target": 1,
-      "unit": "CZK",
-      "deadline": "2026-12-01",
-      "doneOn": "2026-11-28"
+      "unit": "clients",
+      "deadline": "2027-01-31",
+      "value": 0
     },
     {
       "id": "02",
@@ -27,11 +27,12 @@
     },
     {
       "id": "03",
-      "label": "Ship 6 projects 4/4",
-      "source": "projects",
+      "label": "6 projects done",
+      "source": "manual",
       "target": 6,
       "unit": "projects",
-      "deadline": "2027-01-31"
+      "deadline": "2027-01-31",
+      "value": 2
     },
     {
       "id": "04",

@@ -251,10 +251,6 @@ button.pill:hover { border-color: var(--line-hi); color: var(--tx); }
 .mb-id { margin-right: 6px; color: var(--tx-3); font: 500 11px var(--mono); }
 .mb-due .t { color: var(--tx-2); }
 
-/* ---------- why ---------- */
-.why blockquote { margin: 14px 0 0; font-size: 20px; font-weight: 300; line-height: 1.4; letter-spacing: -.01em; }
-.why blockquote span { display: block; }
-.why blockquote span + span { color: var(--tx-2); }
 
 /* ---------- chart ---------- */
 .chart-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -687,7 +683,6 @@ body.assist-open #side-nav, body.assist-open #side-bottom { display: none; }
   .pr-hint { display: none; }
   .ts-stats, .v-rows { grid-template-columns: 1fr 1fr; }
   .chart { height: 200px; }
-  .why blockquote { font-size: 18px; }
   .side-nav a span { display: none; }
   .side-nav a.active span { display: inline; }
 }

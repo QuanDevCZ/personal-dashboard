@@ -6,7 +6,9 @@
 //   POST /private/income  → { action: 'add', entry } | { action: 'delete', id }  (data/jarvis/income.json)
 //   POST /private/goals   → { why, missions }  → site/data/goals.json (public on the next push)
 //   POST /private/open    → { project } → opens that project's folder (from config.json) in VS Code
-// Bound to 127.0.0.1 only, because it can write files.   Usage: node serve.js [port]
+//   GET /manifest.webmanifest → the JARVIS app manifest (local only; index.html gets the link here)
+// Bound to 127.0.0.1 only, because it can write files.
+// Usage: node serve.js [port] [--open]   (--open: open JARVIS in its own app window once ready)
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -42,7 +44,28 @@ const port = +process.argv[2] || 4330;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
 };
+
+// Makes the local dashboard an installable app (own window, name and icon). Served only here,
+// so the public GitHub page stays a plain website.
+const MANIFEST = JSON.stringify({
+  name: 'JARVIS', short_name: 'JARVIS', description: 'Private dashboard and coach',
+  start_url: '/', scope: '/', display: 'standalone',
+  background_color: '#0c0c0e', theme_color: '#0c0c0e',
+  icons: [
+    { src: '/icons/jarvis-192.png', sizes: '192x192', type: 'image/png' },
+    { src: '/icons/jarvis-512.png', sizes: '512x512', type: 'image/png' },
+  ],
+});
+const APP_HEAD = '<link rel="manifest" href="/manifest.webmanifest">\n<link rel="apple-touch-icon" href="/icons/jarvis-192.png">\n';
+
+/** Open JARVIS as a standalone Chrome window (no tabs, no address bar). Fixed command, no user input. */
+function openAppWindow() {
+  const child = spawn(`start "" chrome --app=http://localhost:${port}/`, { shell: true, detached: true, stdio: 'ignore', windowsHide: true });
+  child.on('error', () => console.log(`Open http://localhost:${port} in Chrome yourself.`));
+  child.unref();
+}
 
 const inside = (base, rel) => {
   const file = normalize(join(base, rel));
@@ -70,8 +93,16 @@ async function readBody(req, limit = 8192) {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-createServer(async (req, res) => {
+const server = createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+
+  // Every POST writes data, starts Claude or opens VS Code, so only this page may send one.
+  // Browsers always attach Origin to a POST and other sites can't fake a localhost one, so a page
+  // you happen to visit can't quietly call these endpoints while start.cmd is running.
+  if (req.method === 'POST') {
+    const origin = req.headers.origin || '';
+    if (origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) { res.writeHead(403).end('Forbidden'); return; }
+  }
 
   if (path === '/private/checkin') {
     if (req.method !== 'POST') { res.writeHead(405).end(); return; }
@@ -153,9 +184,6 @@ createServer(async (req, res) => {
 
   if (path === '/private/open') {
     if (req.method !== 'POST') { res.writeHead(405).end(); return; }
-    // Starts a program, so only this page may ask: other sites can't spoof a localhost Origin.
-    const origin = req.headers.origin || '';
-    if (origin !== `http://localhost:${port}` && origin !== `http://127.0.0.1:${port}`) { res.writeHead(403).end('Forbidden'); return; }
     try {
       const { project } = JSON.parse(await readBody(req, 512));
       const dir = projectPath(await readJSON(CONFIG, {}), project);
@@ -178,7 +206,32 @@ createServer(async (req, res) => {
     if (!file || file.endsWith('config.json')) { res.writeHead(404).end(); return; }
     return sendFile(res, file);
   }
+  if (path === '/manifest.webmanifest') {
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' }).end(MANIFEST);
+    return;
+  }
   const file = inside(SITE, path.endsWith('/') ? path + 'index.html' : path);
   if (!file) { res.writeHead(403).end(); return; }
+  if (file.endsWith('index.html')) {
+    try {
+      const html = (await readFile(file, 'utf8')).replace('</head>', APP_HEAD + '</head>');
+      res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-cache' }).end(html);
+    } catch { res.writeHead(404).end('Not found'); }
+    return;
+  }
   return sendFile(res, file);
-}).listen(port, '127.0.0.1', () => console.log(`JARVIS → http://localhost:${port}`));
+});
+
+server.on('error', (e) => {
+  // start.cmd clicked while JARVIS is already running: just bring up another window.
+  if (e.code === 'EADDRINUSE') {
+    console.log(`JARVIS is already running on port ${port}.`);
+    if (process.argv.includes('--open')) openAppWindow();
+    process.exit(0);
+  }
+  throw e;
+});
+server.listen(port, '127.0.0.1', () => {
+  console.log(`JARVIS → http://localhost:${port}   (keep this window open; close it to stop JARVIS)`);
+  if (process.argv.includes('--open')) openAppWindow();
+});

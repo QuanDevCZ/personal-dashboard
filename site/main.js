@@ -39,7 +39,7 @@ async function boot() {
       await mountJarvis({
         activity, goals, history, income, operator: goals.operator, fmtDate, fmtMoney, esc, getJSON,
         // JARVIS edits goals and income through serve.js, then asks the page to redraw.
-        setGoals: (g) => { state.goals = g; renderWhy(); renderStatic(); tick(); },
+        setGoals: (g) => { state.goals = g; renderStatic(); tick(); },
         setIncome: (log) => { state.income = incomeStats(log.entries); renderStatic(); renderMoney(); tick(); },
         enableEditing: () => { state.editable = true; },
         setRoutes: (r) => setRoutes(r),
@@ -49,17 +49,12 @@ async function boot() {
     }
   }
 
-  renderWhy();
   renderProjects();
   renderStatic();
   renderMoney();
   tick();
   setInterval(tick, 1000);
   route();
-}
-
-function renderWhy() {
-  $('why').innerHTML = (state.goals.why || []).map((l) => `<span>${esc(l)}</span>`).join('');
 }
 
 /**
@@ -190,7 +185,13 @@ function renderStatic() {
     setKpi(0, { label: 'Missions complete', num: `${done}<small>/${rs.length}</small>`, caption: `${live} still open` });
     setKpi(1, { label: 'Projects building', num: String(building), caption: `${ps.length} live projects` });
   }
-  setKpi(2, { label: 'Shipped 4/4', num: shipGoal ? `${shipped}<small>/${shipGoal.target}</small>` : String(shipped), badge: shipBadge, caption: shipCap });
+  // A manual "projects done" goal (my own done rule, private projects included) wins over the 4/4 count.
+  const doneGoal = g.missions.find((m) => m.source === 'manual' && m.unit === 'projects');
+  if (doneGoal) {
+    setKpi(2, { label: 'Projects done', num: `${doneGoal.value || 0}<small>/${doneGoal.target}</small>`, caption: `Goal by ${fmtDate(doneGoal.deadline)} · ${shipped} at 4/4` });
+  } else {
+    setKpi(2, { label: 'Shipped 4/4', num: shipGoal ? `${shipped}<small>/${shipGoal.target}</small>` : String(shipped), badge: shipBadge, caption: shipCap });
+  }
   const testi = g.missions.find((m) => /testimonial/i.test(m.unit || '') || /testimonial/i.test(m.label));
   if (testi) {
     const tr = rs[g.missions.indexOf(testi)];
@@ -371,7 +372,7 @@ initSidebar();
 // Each sidebar item is its own page: #home, #missions, … A route lists the cards it shows.
 // JARVIS mode replaces the routes with its own (setRoutes). #assistant is handled by assist.js.
 let routes = {
-  home: { label: 'Home', ids: ['kpis', 'card-hero', 'card-why'] },
+  home: { label: 'Home', ids: ['kpis', 'card-hero'] },
   missions: { label: 'Missions', ids: ['card-missions'] },
   projects: { label: 'Projects', ids: ['card-projects'] },
 };

@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "projects": [
     {
       "id": "sauna-asia",
@@ -72,6 +72,22 @@
       "status": "building",
       "ship": null,
       "lastActivity": "2026-11-19"
+    },
+    {
+      "id": "ticket-tracker",
+      "name": "Ticket sales tracker",
+      "kind": "project",
+      "status": "building",
+      "ship": "3/4",
+      "lastActivity": null
+    },
+    {
+      "id": "desk-buddy",
+      "name": "Desk buddy (ESP32)",
+      "kind": "project",
+      "status": "idea",
+      "ship": "0/4",
+      "lastActivity": null
     }
   ]
 }
